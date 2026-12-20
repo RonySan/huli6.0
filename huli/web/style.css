@@ -1,0 +1,99 @@
+:root {
+  color-scheme: dark;
+  --bg:#0b1017; --panel:#121b26; --line:#263341; --light:#edf4fb;
+  --muted:#a0aebf; --mint:#7be5cc;
+  font: 16px/1.55 system-ui, sans-serif; color:var(--light); background:var(--bg);
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body,h1,h2,p,dl,dd {margin:0}
+body {background: radial-gradient(ellipse at 50% 20%,#11242d77,transparent 65%)}
+button,textarea,select,input {font:inherit; color:inherit}
+button,select {cursor:pointer; border:1px solid transparent; border-radius:12px; background:transparent; padding:.56rem .88rem; font-size:.88rem}
+button:hover,select:hover {background:#ffffff0d}
+button:disabled {cursor:wait; opacity:.5}
+button,select,textarea,input {outline-offset:3px}
+:focus-visible {outline:2px solid var(--mint)}
+.primary {background:var(--mint);color:#09271f;font-weight:650}
+.primary:hover {background:#a0f3df}
+p,small,#logout,nav button,.options,dt,#status {color:var(--muted)}
+h1 {font-weight:570; font-size:clamp(1.7rem,4vw,2.15rem);letter-spacing:-.045em}
+h2 {font-size:1.25rem; margin-bottom:10px}
+#login,#workspace {height:100vh;height:100dvh}
+#login {overflow:auto;display:grid;place-items:center;padding:24px}
+#access {width:min(100%,350px);text-align:center}
+#access h1,#brand {letter-spacing:.2em; font-weight:750}
+#access label {display:block; text-align:left; margin:34px 0 7px;font-size:.85rem}
+#token,#editText {width:100%;background:var(--panel);border:1px solid #354557; border-radius:12px;padding:14px}
+#access button {width:100%;margin-top:14px; padding:14px;font-size:1rem}
+#loginError {display:block; color:#ffaf9c;margin-top:12px}
+.orb {width:132px; height:132px; margin:0 auto 32px; border-radius:50%;display:grid; place-items:center;
+  background:radial-gradient(circle at 30% 15%,#347e81,#173c4c 30%,#101d34 65%,#31556a);
+  box-shadow:0 0 0 1px #74e6d591,0 0 0 10px #66ddca07,0 0 0 11px #89edd51c,0 0 75px #5ee5ce21,inset 0 0 24px #6be8d533}
+.wave {display:flex;align-items:center;justify-content:center;gap:4px}
+.wave i {width:4px;height:20px;background:var(--mint);border-radius:10px;box-shadow:0 0 10px #7be5cc55}
+.wave i:nth-child(2n) {height:32px}
+.wave i:nth-child(3n) {height:47px}
+.wave i:nth-child(5) {height:60px}
+#workspace {display:flex;flex-direction:column;max-width:1160px;margin:auto}
+header {display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:20px 4%}
+#brand {font-size:1.1rem}
+#brand:before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mint);margin-right:10px;box-shadow:0 0 14px #7be5cc80}
+nav {display:flex;gap:4px}
+nav [aria-current] {background:#152e30;color:var(--mint)}
+.page,#alerts {width:min(800px,94%);margin:0 auto}
+.page {flex:1; min-height:0}
+#chat {display:flex;flex-direction:column}
+#stream,.pane,#alerts {overflow-y:auto;overflow-wrap:anywhere;scrollbar-width:thin}
+#stream {flex:1;display:flex;flex-direction:column; padding:20px 6px; gap:20px}
+#welcome {text-align:center;margin:auto; padding:18px 0}
+#welcome p {font-size:1.2rem}
+.suggestions {display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:28px}
+.suggestions button,#more {border-color:var(--line);background:var(--panel);border-radius:30px}
+.suggestions button:hover {border-color:var(--mint)}
+article {max-width:94%;white-space:pre-wrap;word-break:break-word}
+article.mine {background:#203540;border-radius:18px 18px 4px 18px;padding:12px 17px;align-self:flex-end}
+article small {display:block;color:var(--mint);margin-bottom:5px}
+article button, .entry button {padding:.25rem .5rem;color:var(--muted);font-size:.8rem}
+article button {display:block;margin:4px 0 0 -8px}
+article div {white-space:pre-wrap}
+.options,.inputbox {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.options {margin:4px 0 9px;font-size:.83rem}
+.options select {font-size:inherit;padding:.4em;max-width:60%}
+.options option {background:var(--panel)}
+.options label {display:flex;align-items:center;gap:4px}
+input {accent-color:var(--mint)}
+.inputbox {background:var(--panel);border:1px solid #304252;border-radius:22px;padding:10px}
+.inputbox:focus-within {border-color:#50877f}
+.inputbox button {width:44px;height:44px;flex-shrink:0;display:grid;place-items:center;padding:0;border-radius:50%}
+#mic {background:#213138}
+#mic[aria-pressed=true] {color:#ffb2ab; background:#50252a}
+svg {width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#input {background:transparent;resize:none;width:100%;padding:8px 4px;border:0;outline:0;max-height:140px;min-height:41px}
+#status {min-height:38px;max-height:20dvh;overflow:auto;text-align:center;padding:7px 14px max(8px,env(safe-area-inset-bottom));font-size:.82rem}
+#alerts {max-height:20vh}
+.alert {background:#25302e;padding:9px 14px;border-radius:10px;margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.alert button {color:var(--mint)}
+.pane {padding:32px 5px}
+#entries,dl {margin:24px 0}
+.entry,dl div {padding:16px 0;border-bottom:1px solid var(--line)}
+.entry p {color:var(--light);white-space:pre-wrap;margin:8px 0}
+dl div {display:flex;justify-content:space-between;gap:10px}
+dd {font-variant-numeric:tabular-nums;color:var(--mint)}
+dialog {border:1px solid #385161;border-radius:22px;background:var(--panel);color:var(--light);width:min(94%,540px);padding:24px}
+dialog::backdrop {background:#03070ccc}
+dialog form {display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-top:16px}
+pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto;padding:14px;background:var(--bg);border-radius:10px}
+@media(max-width:600px) {
+  header {flex-wrap:wrap;padding:7px 12px}
+  nav {order:3;width:100%;justify-content:center;margin:3px 0}
+  nav button {padding:.45rem .8rem}
+  .orb {width:110px;height:110px;margin-bottom:24px}
+  .suggestions {gap:5px;margin-top:18px}
+  .suggestions button {padding:9px 10px;font-size:.8rem}
+  .options {font-size:.75rem;gap:2px}
+  #input {font-size:16px}
+  .inputbox {padding:7px;gap:3px}
+  #stream {padding:14px 4px}
+}
+@media(max-height:570px) {#welcome .orb {display:none}#welcome {padding:0}.suggestions {margin-top:10px}}

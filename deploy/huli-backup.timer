@@ -1,0 +1,10 @@
+[Unit]
+Description=HULI - cópia diária às 03h15 no horário do servidor
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+Unit=huli-backup.service
+
+[Install]
+WantedBy=timers.target

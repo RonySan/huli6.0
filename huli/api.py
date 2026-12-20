@@ -1,0 +1,209 @@
+"""Servidor HTTP de um único proprietário, com autenticação antes de ler o corpo."""
+
+import base64
+import logging
+import secrets
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Path as RoutePath
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, StringConstraints
+from starlette.concurrency import run_in_threadpool
+
+from .assistant import Assistant
+from .voice import LocalVoice, Voice, VoiceError
+
+WEB = Path(__file__).parent / "web"
+log = logging.getLogger("huli")
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=16000)]
+Ident = Annotated[int, RoutePath(gt=0, le=2**63 - 1)]
+
+
+class Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: Text
+
+
+class Message(Body):
+    scope: Literal["local", "private", "work"] = "local"
+    audio: bool = False
+
+
+class Decision(BaseModel):
+    ticket: Annotated[str, StringConstraints(min_length=16, max_length=80)]
+    action: Literal["cancel", "local", "public_work_confirmed"]
+
+
+class HandDecision(BaseModel):
+    ticket: Annotated[str, StringConstraints(min_length=16, max_length=80)]
+    action: Literal["approve", "refuse"]
+
+
+def error(code, detail):
+    return JSONResponse({"detail": detail}, status_code=code, headers={"Cache-Control": "no-store"})
+
+
+def create_app(cfg, voice: Voice | None = None):
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    assistant = Assistant(cfg)
+    memory = assistant.memory
+    voice = voice or LocalVoice(cfg)
+    app.state.assistant = assistant
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        path = request.url.path
+        if path == "/api" or path.startswith("/api/"):
+            key = request.headers.get("authorization", "").encode()
+            if not secrets.compare_digest(key, ("Bearer " + cfg.token).encode()):
+                log.warning("acao=autenticacao_recusada")
+                return error(401, "Token inválido ou ausente.")
+            if request.method in ("POST", "PATCH", "PUT"):
+                size = request.headers.get("content-length", "")
+                limit = 6_000_000 if path == "/api/audio" else 128_000
+                if not size.isascii() or not size.isdigit() or len(size) > 10:
+                    return error(411, "Informe o tamanho da requisição.")
+                if int(size) > limit:
+                    return error(413, "Requisição grande demais.")
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; "
+            "object-src 'none'; base-uri 'none'; form-action 'self'"
+        )
+        route = request.scope.get("route")
+        if route and path.startswith("/api/") and path not in ("/api/reminders/due", "/api/hands/pending"):
+            log.info("http=%s rota=%s status=%s", request.method, route.path, response.status_code)
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request, exc):
+        return error(422, "Verifique campos, tamanho do texto e identificadores.")
+
+    @app.exception_handler(VoiceError)
+    async def voice_unavailable(request, exc):
+        return error(503, str(exc))
+
+    @app.get("/")
+    def page():
+        return FileResponse(WEB / "index.html")
+
+    @app.get("/api/health")
+    def health():
+        with memory.connect() as db:
+            db.execute("SELECT id FROM memory LIMIT 1")
+        return {
+            "ok": True,
+            "name": cfg.name,
+            "user": cfg.user,
+            "engine": cfg.engine,
+            "voice": cfg.voice,
+            "listen": voice.can_listen,
+            "speak": voice.can_speak,
+            "cloud": cfg.cloud_enabled and cfg.engine != "rules",
+            "hands": True,
+        }
+
+    def with_audio(result):
+        # Uma falha de síntese jamais repete um comando já gravado.
+        try:
+            if len(result["text"]) > 2000:
+                raise VoiceError("Resposta extensa. Use a leitura do navegador por trechos.")
+            audio = voice.speak(result["text"])
+            result["audio_wav"] = base64.b64encode(audio).decode("ascii")
+        except VoiceError as exc:
+            result["audio_warning"] = str(exc)
+        return result
+
+    @app.post("/api/chat")
+    def chat(body: Message):
+        result = assistant.ask(body.text, body.scope)
+        return with_audio(result) if body.audio else result
+
+    @app.post("/api/decision")
+    def decision(body: Decision):
+        try:
+            return assistant.confirm(body.ticket, body.action)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @app.get("/api/hands/pending")
+    def hands_pending():
+        return assistant.hands.pending_list()
+
+    @app.post("/api/hands/decision")
+    def hands_decision(body: HandDecision):
+        try:
+            return assistant.decide_hand(body.ticket, body.action == "approve")
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @app.post("/api/audio")
+    async def listen(
+        request: Request, reply_audio: bool = True, scope: Literal["private", "local"] = "private"
+    ):
+        if request.headers.get("content-type", "").split(";")[0] not in {
+            "audio/wav",
+            "audio/x-wav",
+            "audio/webm",
+            "audio/mp4",
+            "audio/ogg",
+            "audio/mpeg",
+            "audio/flac",
+            "video/webm",
+            "video/mp4",
+        }:
+            raise HTTPException(415, "Envie o arquivo de áudio como corpo binário.")
+        data = await request.body()
+        if not data or len(data) > 6_000_000:
+            raise HTTPException(400, "Áudio vazio ou grande demais.")
+        transcript = await run_in_threadpool(voice.listen, data)
+        # A voz recebida pelo servidor nunca abre o fluxo de créditos.
+        result = await run_in_threadpool(assistant.ask, transcript, scope)
+        result["transcript"] = transcript
+        return await run_in_threadpool(with_audio, result) if reply_audio else result
+
+    @app.post("/api/speech")
+    def speech(body: Body):
+        if len(body.text) > 2000:
+            raise HTTPException(413, "Divida a leitura em trechos de até 2.000 caracteres.")
+        return Response(voice.speak(body.text), media_type="audio/wav")
+
+    @app.get("/api/memories")
+    def memories(
+        limit: int = Query(50, ge=1, le=100), before: int | None = Query(None, gt=0, le=2**63 - 1)
+    ):
+        return memory.list(limit, before)
+
+    @app.patch("/api/memories/{ident}")
+    def correct(ident: Ident, body: Body):
+        if not memory.correct(ident, body.text):
+            raise HTTPException(404, "Memória não encontrada.")
+        return {"ok": True}
+
+    @app.delete("/api/memories/{ident}")
+    def delete(ident: Ident):
+        if not memory.delete(ident):
+            raise HTTPException(404, "Memória não encontrada.")
+        return {"ok": True}
+
+    @app.delete("/api/memories")
+    def clear(confirm: Literal["APAGAR"]):
+        return {"deleted": memory.delete()}
+
+    @app.get("/api/reminders/due")
+    def due():
+        return assistant.due()
+
+    @app.get("/api/usage")
+    def usage():
+        return assistant.brain.budget.summary()
+
+    app.mount("/static", StaticFiles(directory=WEB), name="static")
+    return app

@@ -1,0 +1,25 @@
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dados, memória e área de trabalho da HULI
+data/
+*.sqlite3
+*.db
+
+# Ambiente e caches Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Logs, temporários e backups
+*.log
+*.tmp
+*.bak
+_backup*/
+backups/

@@ -1,0 +1,20 @@
+[Unit]
+Description=HULI - cópias do banco e dos arquivos
+RequiresMountsFor=/srv/huli-arquivos /srv/huli-backup
+AssertPathIsMountPoint=/srv/huli-arquivos
+AssertPathIsMountPoint=/srv/huli-backup
+
+[Service]
+Type=oneshot
+User=huli
+Group=huli
+WorkingDirectory=/opt/huli
+UMask=0077
+ExecStart=/opt/huli/.venv/bin/python /opt/huli/backup.py /srv/huli-arquivos/banco
+ExecStart=/opt/huli/.venv/bin/python /opt/huli/backup.py /srv/huli-backup/banco
+ExecStart=/usr/bin/rsync -a --safe-links --backup --backup-dir=/srv/huli-backup/anteriores /srv/huli-arquivos/documentos/ /srv/huli-backup/documentos/
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/huli /srv/huli-arquivos/banco /srv/huli-backup

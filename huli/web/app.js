@@ -1,0 +1,273 @@
+import {Voice} from "./voice.js";
+
+const $ = id => document.getElementById(id);
+const status = text => $("status").textContent = text;
+let token = "", info, voice, busy = false, listening = false, before = null;
+let knownAlerts = new Set();
+let handOpen = false;
+
+for (const wave of document.querySelectorAll(".wave")) {
+  for (let i = 0; i < 9; i++) wave.append(document.createElement("i"));
+}
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+
+async function api(path, body = null, method = body ? "POST" : "GET", binary = false) {
+  const headers = {Authorization: "Bearer " + token};
+  if (body && !(body instanceof Blob)) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(body);
+  }
+  let response;
+  try {
+    response = await fetch("/api/" + path, {method, headers, body, redirect: "error"});
+  } catch {
+    throw Error("Sem conexão com a HULI. Confira o servidor ou a VPN.");
+  }
+  if (!response.ok) {
+    const reason = await response.json().catch(() => ({}));
+    throw Error(reason.detail || "Falha no servidor. Confira a operação antes de repetir.");
+  }
+  return binary ? response.blob() : response.json();
+}
+
+$("access").onsubmit = async event => {
+  event.preventDefault();
+  token = $("token").value.trim();
+  try {
+    info = await api("health");
+    $("token").value = "";
+    $("login").hidden = true;
+    $("workspace").hidden = false;
+    $("brand").textContent = info.name;
+    $("greeting").textContent = "Olá, " + info.user + "!";
+    document.title = info.name;
+    $("scope").querySelector('[value="work"]').disabled = !info.cloud;
+    voice = new Voice(info, api, status, active => {
+      listening = active;
+      $("mic").setAttribute("aria-pressed", String(active));
+      $("mic").setAttribute("aria-label", active ? "Parar gravação" : "Falar");
+      $("scope").disabled = active;
+      $("send").disabled = active || busy;
+    });
+    poll();
+    setInterval(poll, 15000);
+  } catch (error) {
+    token = "";
+    $("loginError").textContent = error.message;
+  }
+};
+$("logout").onclick = () => {
+  token = "";
+  voice.stop();
+  location.reload();
+};
+$("read").onchange = () => voice.stop();
+
+function message(text, source) {
+  $("welcome").hidden = true;
+  const item = document.createElement("article");
+  if (source) {
+    item.append(element("small", info.name + " · " + source));
+    item.append(element("div", text));
+    const play = element("button", "Ouvir");
+    play.onclick = () => voice.speak(text);
+    item.append(play);
+  } else {
+    item.className = "mine";
+    item.textContent = text;
+  }
+  $("stream").append(item);
+  $("stream").scrollTop = $("stream").scrollHeight;
+}
+
+function openDialog(id) {
+  const dialog = $(id);
+  dialog.returnValue = "cancel";
+  return new Promise(resolve => {
+    dialog.onclose = () => resolve(dialog.returnValue);
+    dialog.showModal();
+  });
+}
+
+async function review(proposal) {
+  $("preview").textContent = proposal.preview;
+  $("estimate").textContent = proposal.model + " · Reserva estimada de US$ " +
+    proposal.reserve_usd.toFixed(6) + ". Válida por 2 minutos.";
+  const action = await openDialog("review");
+  status("Processando a escolha…");
+  return api("decision", {action, ticket: proposal.ticket});
+}
+
+async function handReview(proposal) {
+  handOpen = true;
+  try {
+    $("handPreview").textContent = proposal.preview;
+    const action = await openDialog("hand");
+    status("Processando a escolha…");
+    return await api("hands/decision", {action, ticket: proposal.ticket});
+  } finally {
+    handOpen = false;
+  }
+}
+
+async function send(payload, audio = false, dictated = false) {
+  if (busy || !payload) return;
+  busy = true;
+  voice.stop();
+  $("mic").disabled = $("send").disabled = true;
+  status(audio ? "Transcrevendo no servidor…" : "Processando…");
+  try {
+    let result;
+    const voiceScope = $("scope").value === "local" ? "local" : "private";
+    if (audio) {
+      result = await api("audio?reply_audio=false&scope=" + voiceScope, payload);
+      message(result.transcript);
+    } else {
+      message(payload);
+      const scope = dictated ? voiceScope : $("scope").value;
+      result = await api("chat", {text: payload, scope});
+    }
+    if (result.proposal) result = await review(result.proposal);
+    while (result.hand_proposal) result = await handReview(result.hand_proposal);
+    message(result.text, result.source);
+    status("");
+    if ($("read").checked) voice.speak(result.text);
+    poll();
+  } catch (error) {
+    status(error.message);
+  } finally {
+    busy = false;
+    $("mic").disabled = false;
+    $("send").disabled = listening;
+  }
+}
+
+$("composer").onsubmit = event => {
+  event.preventDefault();
+  if (busy || listening) return;
+  const text = $("input").value.trim();
+  if (!text) return;
+  $("input").value = "";
+  $("input").style.height = "";
+  send(text);
+};
+$("input").oninput = event => {
+  event.target.style.height = "auto";
+  event.target.style.height = event.target.scrollHeight + "px";
+};
+$("input").onkeydown = event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $("composer").requestSubmit();
+  }
+};
+$("mic").onclick = () => voice.listen(text => send(text, false, true), blob => send(blob, true));
+for (const button of document.querySelectorAll(".suggestions button")) {
+  button.onclick = () => send(button.textContent);
+}
+
+async function poll() {
+  try {
+    if (!busy && !handOpen) {
+      const pending = await api("hands/pending");
+      if (pending.length && !busy && !handOpen) {
+        let result = await handReview(pending[0]);
+        while (result.hand_proposal) result = await handReview(result.hand_proposal);
+        message(result.text, result.source);
+        if ($("read").checked) voice.speak(result.text);
+      }
+    }
+    const rows = await api("reminders/due");
+    const current = new Set(rows.map(row => row.id));
+    if (current.size === knownAlerts.size && rows.every(row => knownAlerts.has(row.id))) return;
+    $("alerts").replaceChildren();
+    for (const row of rows) {
+      const bar = element("div", "Lembrete " + row.id + " · " + row.text);
+      bar.className = "alert";
+      const button = element("button", "Dispensar");
+      button.onclick = async () => {
+        try {
+          await api("chat", {text: "dispensar lembrete " + row.id});
+          poll();
+        } catch (error) { status(error.message); }
+      };
+      bar.append(button);
+      $("alerts").append(bar);
+    }
+    const fresh = rows.filter(row => !knownAlerts.has(row.id));
+    if (fresh.length && $("read").checked && !listening && !busy) {
+      voice.speak("Lembrete. " + fresh.map(row => row.text).join(". "));
+    }
+    knownAlerts = current;
+  } catch (error) { status(error.message); }
+}
+
+async function memories(append = false) {
+  const rows = await api("memories?limit=20" + (append && before ? "&before=" + before : ""));
+  if (!append) $("entries").replaceChildren();
+  if (!rows.length && !append) $("entries").append(element("p", "Nenhuma memória salva."));
+  for (const row of rows) {
+    const entry = document.createElement("div");
+    entry.className = "entry";
+    entry.append(element("small", row.kind + " · " + new Date(row.created).toLocaleString("pt-BR")));
+    entry.append(element("p", row.text));
+    const edit = element("button", "Editar");
+    edit.onclick = async () => {
+      $("editText").value = row.text;
+      if (await openDialog("edit") !== "save") return;
+      try {
+        await api("memories/" + row.id, {text: $("editText").value}, "PATCH");
+        await memories();
+      } catch (error) { status(error.message); }
+    };
+    const del = element("button", "Apagar");
+    del.onclick = async () => {
+      if (!confirm("Apagar esta memória do servidor?")) return;
+      try {
+        await api("memories/" + row.id, null, "DELETE");
+        entry.remove();
+        status("Memória apagada.");
+      } catch (error) { status(error.message); }
+    };
+    entry.append(edit, del);
+    $("entries").append(entry);
+  }
+  before = rows.at(-1)?.id;
+  $("more").hidden = rows.length < 20;
+}
+$("more").onclick = () => memories(true).catch(error => status(error.message));
+
+async function usage() {
+  const data = await api("usage");
+  $("period").textContent = data.month + (info.cloud ? " · Revisão obrigatória" : " · Nuvem desativada");
+  $("figures").replaceChildren();
+  const usd = value => "US$ " + value.toFixed(6).replace(".", ",");
+  for (const [key, value] of [
+    ["Limite mensal", usd(data.limit_usd)], ["Uso medido", usd(data.measured_usd)],
+    ["Reservado", usd(data.reserved_usd)], ["Solicitações", data.requests],
+    ["Tokens de entrada", data.input_tokens], ["Tokens de saída", data.output_tokens]
+  ]) {
+    const line = document.createElement("div");
+    line.append(element("dt", key), element("dd", value));
+    $("figures").append(line);
+  }
+}
+
+for (const button of document.querySelectorAll("nav button")) {
+  button.onclick = async () => {
+    document.querySelector("nav [aria-current]").removeAttribute("aria-current");
+    button.setAttribute("aria-current", "page");
+    const tab = button.dataset.tab;
+    for (const page of document.querySelectorAll(".page")) page.hidden = page.id !== tab;
+    status("");
+    try {
+      if (tab === "memories") await memories();
+      if (tab === "usage") await usage();
+    } catch (error) { status(error.message); }
+  };
+}

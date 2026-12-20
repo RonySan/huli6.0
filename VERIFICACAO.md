@@ -1,0 +1,49 @@
+# Autoverificação da HULI v1
+
+Esta matriz liga os requisitos ao código entregue. Os testes foram executados em Linux com Python 3.12. O objetivo é distinguir o comportamento observado das partes que ainda dependem dos seus aparelhos e das suas contas.
+
+## Arquitetura e entrega
+
+| Requisito | Onde conferir | Resultado e alcance |
+| --- | --- | --- |
+| Projeto novo, em Python e com finalidade educacional | `README.md`, `ROTEIRO.md`, `huli/` | Implementação independente. O pacote contém código e documentação, sem modelos, dados de treino, credenciais reais ou histórico anterior. |
+| Servidor único e mudança por configuração | `servidor.py`, `huli/config.py`, `.env.example`, `deploy/huli.service` | O mesmo programa atende o notebook e o servidor. Endereço, banco, motores e voz são configuráveis. |
+| 1. Endpoints de texto, áudio, resposta falada, saúde e memória | `huli/api.py`, `huli/voice.py`, `tests/test_api.py` | Contratos HTTP, validação e falha de áudio testados. Áudio binário no servidor exige instalar os componentes da seção 5 do README. |
+| 2. Web responsiva no próprio servidor | `huli/web/index.html`, `style.css`, `app.js`, `voice.js` e montagem em `huli/api.py` | Login, conversa, tela de memória e consumo exercitados no Chromium em larguras de 390 e 1.280 px. Teste de edição e exclusão também em 375 px. |
+| 3. Terminal | `terminal.py` | Conexão a um processo real do servidor pela interface de loopback. Uma memória criada pelo terminal ficou disponível no navegador. |
+| 4. Interface única | `huli/brain/engines.py`, `huli/brain/router.py` | Contrato `Engine.answer` aplicado aos três motores. |
+| 4a. Ollama | `Ollama` em `engines.py`, `transport.py` e `config.py` | Modelo configurável, conexão local, verificação de modelo remoto, limites e mensagens em português. HTTP testado com servidor substituto. A qualidade e a velocidade do modelo real dependem da instalação. |
+| 4b. Regras offline | `Rules` em `engines.py`, `huli/skills/router.py` | Comandos, saudação e ajuda exercitados sem modelo. Desligamento e modelo ausente simulados. |
+| 4c. OpenAI opcional | `OpenAI` em `engines.py`, `.env.example`, `README.md` §4 | Integração via Responses API com credencial de ambiente. A configuração inicial bloqueia gastos. O teste substitui a resposta do provedor. |
+| 4d. Roteamento privado e aviso de créditos | `huli/assistant.py`, `huli/brain/router.py`, `huli/web/app.js`, `terminal.py` | Mensagens locais e privadas, áudio e ferramentas permanecem no fluxo local. Só Trabalho pode propor uma tarefa de texto revisada e confirmada como pública. A heurística de dados pessoais não é um classificador infalível. |
+| 4d. Limite e registro mensais | `huli/brain/budget.py`, tabela `usage` em `memory.py`, `/api/usage` | Testados reserva concorrente, confirmação única, saldo insuficiente, mês seguinte, uso medido e falha após tentativa. O valor em dólares é uma estimativa local dependente das tarifas. |
+| Recomendação para Ryzen 5, 32 GB e RX 550 | `README.md` §2 e §7 | Qwen3 8B para iniciar, 14B para trabalho local mais exigente e 4B para menor espera. Orientação de CPU, RAM, português, armazenamento e comparação de capacidade com a nuvem. |
+| 5 e 5a. Voz gratuita e modular | `huli/voice.py`, `huli/web/voice.js`, `huli/api.py` | Reconhecimento e síntese locais do navegador quando disponíveis. Alternativa central com FFmpeg, whisper.cpp e eSpeak NG. Reconhecimento, síntese e eventos do navegador exercitados com substitutos. A conversão do FFmpeg foi executada de fato. |
+| 5b. Substituição futura de voz | Contrato `Voice`, fábrica `create_app`, `README.md` §5 | O ponto de injeção aceita outro adaptador com o mesmo contrato. Clonagem e perfis de voz são etapas futuras. |
+| 6. Memória compartilhada | `huli/memory.py`, `huli/skills/memories.py`, `tests/test_memory.py` | Fatos, preferências, histórico, busca de contexto, paginação, edição, exclusão e reabertura do banco testados. Um proprietário por instalação. |
+| 7. Ferramentas independentes | `huli/skills/clock.py`, `reminders.py`, `tasks.py`, `notes.py`, `calculator.py` e `router.py` | Nome, descrição, exemplo e função em cada ferramenta. Lembretes são persistentes, com alerta por consulta dos clientes. Avisos com o aparelho suspenso exigirão push. |
+| 8. Token, logs e acesso remoto | `preparar.py`, `huli/api.py`, `servidor.py`, `README.md` §7–9 | Token aleatório, rotas privadas autenticadas, registro da ação e acesso indicado por VPN e HTTPS. Teste de recusa sem token e inspeção do log de um comando. |
+| 9. Personalidade | `personalidade.json`, `huli/config.py`, `huli/brain/engines.py` | Nome, tom e vocativo editáveis. O perfil orienta a conversa local. |
+| 10. Testes automatizados | `tests/` e `requirements-dev.txt` | 37 testes pytest aprovados na máquina de validação, incluindo integração HTTP, ferramentas, memória, voz e backup. |
+| 11. Manual e evolução | `README.md` §1–11, `backup.py`, `deploy/` | Instruções para PowerShell, Ubuntu Server, Ollama, dois HDs, restauração, systemd, celular, acesso remoto, chave opcional, ferramenta de exemplo e seis fases de evolução. |
+| Árvore, estudo e autoverificação | Início de `README.md`, `ROTEIRO.md` e este arquivo | Árvore antes dos exemplos, leitura módulo por módulo e exercícios de evolução. |
+| Dependências e organização | `requirements.txt`, `requirements-dev.txt`, módulos em `huli/` | Versões das dependências Python fixadas. Programas opcionais de voz e modelos são instalados separadamente. |
+
+## O que foi exercitado
+
+- Instalação em ambiente virtual limpo, preparação repetida sem trocar o token, início do servidor Uvicorn, CLI e navegador usando o mesmo banco.
+- Execução de `python -m pytest -q` e verificação estática com Ruff. O caso de concorrência dispara cinco tentativas quando cabe apenas uma reserva.
+- Simulação dos eventos locais de ditado e leitura do navegador com um servidor HTTP de teste em vez do Ollama. A frase chegou ao motor e a resposta retornou ao mecanismo de leitura simulado.
+- Conversão real de amostras sintéticas WAV, WebM, Ogg e MP4 pelo FFmpeg. Recuperação de uma nota a partir de uma cópia criada com o banco original aberto.
+- Fluxo da OpenAI com respostas simuladas, sem envio a uma conta e sem consumo de créditos reais.
+
+## Validação que depende do ambiente final
+
+| No seu equipamento | Como conferir |
+| --- | --- |
+| Windows, entrada e saída de voz reais | Abra o painel, diga “Que horas são?” e ouça a resposta. Se faltar suporte local, siga o procedimento de instalação do servidor de voz. |
+| Modelo local no Ryzen e na RAM disponível | Execute a mesma pergunta com cada tamanho e anote o tempo de resposta e o uso mostrado por `ollama ps`. |
+| Gastos reais, se optar pela integração | Confira preços e modelo, use uma tarefa pública curta, compare a aba Consumo ao painel da API e desabilite o recurso se desejar. |
+| Ubuntu, discos e acesso remoto | Confira caminhos e usuários, rode `systemd-analyze verify` com os executáveis instalados, teste o timer manualmente, reinicie o computador e abra o painel pelos dados móveis com a VPN ativa. |
+
+O serviço de produção, a montagem dos HDs, a execução do rsync nos discos e a rede privada dependem da máquina de destino. No ambiente de validação, a verificação das unidades informou ausência dos executáveis nos caminhos de implantação `/opt/huli/.venv/bin/python` e `/usr/bin/rsync`. O README instala esses componentes antes da ativação. A entrega inclui os arquivos para instalação e teste.

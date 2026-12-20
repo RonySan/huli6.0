@@ -1,0 +1,97 @@
+# Como estudar a HULI v1
+
+Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para criar o banco de treino, defina `HULI_DB=data/estudo.sqlite3` e reinicie. Abra o servidor em uma janela e o terminal em outra. A cada etapa, faça uma mudança pequena, execute os testes e observe o que realmente mudou.
+
+## Experimento inicial • siga dois pedidos
+
+**“HULI, tarefa: revisar a bomba”**
+
+1. O formulário em `huli/web/index.html` dispara o evento tratado em `app.js`. O terminal envia o mesmo formato de JSON.
+2. A função `protect` em `huli/api.py` verifica o token. O modelo `Message` valida o texto e o escopo. A rota chama `Assistant.ask`.
+3. O assistente remove o nome de chamada e fornece a hora local a `dispatch`. Cada módulo de ferramenta pode recusar o pedido devolvendo `None`.
+4. `tasks.run` reconhece o comando e pede à memória que crie uma linha em `items`. O ID volta para o cliente, que mostra a resposta. Mesmo com o Ollama parado, o comando funciona.
+5. Abra o outro cliente e digite `tarefas`. Confira o mesmo ID. O servidor é o ponto de compartilhamento.
+
+**“Como organizar uma rotina de estudos?”**
+
+1. A mesma rota recebe a mensagem. Nenhuma ferramenta a reconhece.
+2. Em Local, o roteador escolhe o Ollama. A função `context` seleciona informações pertinentes do banco. O motor transforma o pedido em mensagens para o modelo instalado.
+3. Se o modelo falhar, entram as regras e uma indicação de como recuperar a conexão. Se o modo for Local, o par pergunta e resposta fica disponível no histórico.
+4. Em Trabalho, uma tarefa pública elegível pode abrir uma revisão. O primeiro pedido só gera uma proposta. A confirmação usa outra rota e a reserva mensal acontece antes da chamada externa. A voz segue exclusivamente os caminhos locais.
+
+**Para observar a diferença**, abra as ferramentas do navegador em Rede, filtre por `/api/` e compare a aba de resposta dos dois pedidos. O cabeçalho de autenticação é confidencial. Ao compartilhar uma captura, use apenas a parte da resposta que você quer mostrar.
+
+## Módulo por módulo
+
+### Etapa 1 • iniciar e configurar
+
+| Arquivo | O que faz e com quem conversa | Exercício de evolução |
+| --- | --- | --- |
+| `preparar.py` | Lê o exemplo e cria o arquivo privado com uma credencial aleatória. A abertura exclusiva protege uma configuração existente. | Execute duas vezes e confira que o token original continua válido. Depois projete uma rotação explícita. |
+| `.env.example` e `huli/config.py` | Convertem texto em uma configuração imutável. Validam o fuso, o segredo, a voz e os valores monetários. | Experimente uma porta diferente e escreva um teste para uma tarifa negativa. |
+| `personalidade.json` | Alimenta a saudação, o vocativo e a instrução de estilo do motor local. | Troque a forma de tratamento e compare uma resposta por regra com outra do modelo. |
+| `servidor.py` | Inicia o Uvicorn e chama a fábrica da aplicação. O limite de concorrência ajuda a controlar a memória. | Meça a RAM em repouso e durante um pedido. Explique por que vários processos exigiriam uma fila de confirmações compartilhada. |
+| `requirements.txt`, `requirements-dev.txt` e `.gitignore` | Definem dependências e separam arquivos de execução, teste e dados gerados. | Recrie o ambiente em outra pasta e rode o conjunto de testes do zero. |
+| Os três `__init__.py` | Identificam os pacotes Python e facilitam importações relativas. | Leia as importações de `huli.skills.router` e desenhe quais módulos dependem dele. |
+
+### Etapa 2 • clientes e HTTP
+
+| Arquivo | O que faz e com quem conversa | Exercício de evolução |
+| --- | --- | --- |
+| `terminal.py` | Usa HTTP da biblioteca padrão, recebe o token sem eco e consulta avisos em uma thread. | Implemente um comando de cliente `/saude` reaproveitando `api("health")`. |
+| `huli/api.py` | Protege as rotas, valida tipos e tamanhos, converte resultados em JSON ou WAV e serve a interface web. | Escreva um teste que envie um identificador negativo. A resposta esperada é 422. |
+| `huli/assistant.py` | Coordena escopo, comandos, roteamento e histórico. | Siga uma mensagem privada no depurador até confirmar que não passa pela gravação automática. |
+| `huli/web/index.html` | Define login, conversa, memória, consumo e caixas de revisão. | Navegue usando apenas Tab, Enter e Escape. Identifique o próximo controle que deveria receber foco. |
+| `huli/web/style.css` | Ajusta a interface à largura disponível e ao teclado do celular. | Simule 320 px de largura e aumente o tamanho da fonte. Verifique se o envio permanece acessível. |
+| `huli/web/app.js` | Faz chamadas autenticadas, apresenta respostas usando texto, gerencia a paginação e pergunta antes do envio externo. | Acrescente um indicador de reconexão. Evite repetir automaticamente operações de gravação. |
+
+### Etapa 3 • memória e ferramentas
+
+| Arquivo | O que faz e com quem conversa | Exercício de evolução |
+| --- | --- | --- |
+| `huli/memory.py` | Mantém as tabelas `memory`, `items` e `usage`. Cada operação tem conexão própria. SQL parametrizado transporta o conteúdo. | Cadastre cafezinho e café. Compare quais consultas encontram os dois e estude busca por radicais ou FTS5. |
+| `huli/skills/router.py` | Percorre a tupla de ferramentas, coleta a primeira resposta e gera ajuda com os metadados. | Adicione o conversor de minutos da seção 10 do README. |
+| `huli/skills/clock.py` | Recebe um horário já convertido e forma a resposta em português. | Adicione “que dia será amanhã?” e teste a passagem de dezembro para janeiro. |
+| `huli/skills/reminders.py` | Interpreta datas, converte a hora para UTC e grava o aviso no banco. Os clientes consultam os vencidos. | Teste 23h59, um horário passado e uma data inválida. Planeje repetição semanal sem duplicar avisos. |
+| `huli/skills/tasks.py` | Cria e conclui itens do tipo tarefa. | Adicione prioridade e planeje como ler linhas antigas sem essa coluna. |
+| `huli/skills/notes.py` | Salva e remove textos identificados como notas. | Adicione busca por palavra com uma consulta parametrizada. |
+| `huli/skills/calculator.py` | Converte a expressão em árvore sintática e percorre apenas nós autorizados. Usa números decimais. | Inspecione a árvore de `2 + 3 * 4`. Teste a rejeição de funções e de expoentes. |
+| `huli/skills/memories.py` | Permite gerir fatos, preferências e histórico por frases. O painel usa as rotas HTTP para os mesmos registros. | Corrija um fato no terminal e recarregue a aba Memória. Depois teste uma consulta a um ID inexistente. |
+
+### Etapa 4 • três motores e uma decisão de custo
+
+| Arquivo | O que faz e com quem conversa | Exercício de evolução |
+| --- | --- | --- |
+| `huli/brain/engines.py` | Define `Engine.answer`. Regras respondem sem rede, Ollama recebe contexto do servidor e OpenAI recebe só o texto público revisado. | Faça um motor de teste que devolva uma frase determinística e injete-o em `bot.brain.local`. |
+| `huli/brain/router.py` | Decide elegibilidade por escopo, marcadores pessoais e tipo de tarefa. Guarda propostas temporárias e consome cada ticket uma vez. | Liste vinte pedidos de exemplo com resultado esperado. Meça quantos devem permanecer locais e teste a expiração. |
+| `huli/brain/budget.py` | Calcula valores em milionésimos de dólar. Uma transação de escrita serializa a verificação de saldo e a reserva. | Execute o teste concorrente e explique por que consultar o saldo fora da transação permitiria ultrapassar o teto. |
+| `huli/brain/transport.py` | Centraliza POST, limites de resposta e falhas de transporte. Evita repasse automático para outro destino. | Simule tempo esgotado e JSON incompleto. Confirme que o cliente não repete uma cobrança. |
+
+Para calcular à mão, suponha tarifas didáticas de US$ 1 e US$ 2 por milhão de tokens. Vinte tokens de entrada e oito de saída custam 36 milionésimos de dólar. Compare com `test_confirm_once_and_cost`. O valor reservado pode ser maior, pois considera a saída máxima antes de saber quantos tokens serão gerados.
+
+### Etapa 5 • ouvir e falar
+
+| Arquivo | O que faz e com quem conversa | Exercício de evolução |
+| --- | --- | --- |
+| `huli/web/voice.js` | Seleciona reconhecimento no aparelho ou envia uma gravação ao servidor. Usa voz local do navegador ou reproduz o WAV. | Teste o microfone negado e uma aba sem voz pt-BR. Verifique as mensagens e a retomada da digitação. |
+| `huli/voice.py` | Expõe o contrato de reconhecimento e síntese. O adaptador converte para PCM mono a 16 kHz, transcreve com whisper.cpp e sintetiza com eSpeak NG. | Cronometre dez frases com o modelo tiny e depois base. Escolha pelo tempo e pelo número de palavras transcritas corretamente. |
+
+Use uma frase curta e conhecida, como “HULI, que horas são?”. Primeiro valide a captura, depois o texto reconhecido, depois a resposta da ferramenta e por último o áudio de saída. Um erro de reconhecimento e um problema no roteador podem parecer iguais quando você só ouve o resultado final.
+
+### Etapa 6 • operação e testes
+
+| Arquivo | O que faz e com quem conversa | Exercício de evolução |
+| --- | --- | --- |
+| `backup.py` | Captura um SQLite consistente, verifica a cópia e aplica a retenção. | Abra uma cópia isolada, recupere um fato e altere-o. Confirme que o original continua independente. |
+| `deploy/huli.service` | Define usuário, inicialização, permissões e reinício. | Reinicie o Ubuntu de teste e consulte o serviço e os registros antes de entrar pelo celular. |
+| `deploy/huli-backup.service` e `.timer` | Verificam as montagens, fazem as duas cópias do banco e copiam documentos diariamente. | Crie um arquivo fictício e execute a unidade manualmente. Confira o destino e o próximo horário do timer. |
+| `tests/conftest.py` | Cria dependências de teste com credencial aleatória, banco temporário e HTTP em processo. | Identifique o que é criado novamente para cada teste. |
+| `tests/test_memory.py` | Exercita persistência, correção, exclusão e recuperação de contexto. | Acrescente textos acentuados, registros extensos e consultas sem coincidências. |
+| `tests/test_skills.py` | Executa comandos com horário controlado. | Acrescente uma frase que costuma ditar e o resultado que gostaria de obter. |
+| `tests/test_brain.py` | Substitui os provedores e verifica privacidade, consumo, concorrência e mudança de mês. | Simule uma resposta sem uso de tokens e confira a reserva pendente. |
+| `tests/test_api.py` | Verifica os contratos HTTP, autenticação, ações, voz simulada e revisão de créditos. | Crie um teste de alteração de memória que confirme a resposta 404 no segundo acesso após apagar. |
+| `tests/test_voice_backup.py` | Exercita retenção e restauração, ausência de modelo e conversão real pelo FFmpeg quando instalado. | Troque a amostra WAV sintética por um arquivo de teste gravado com autorização e compare os formatos. |
+
+## Projeto de conclusão
+
+Construa uma ferramenta de controle de manutenção. Comece com “abrir OS: revisar luz da garagem”, “listar OS” e “encerrar OS 7”. Use os IDs do banco, registre a nova ferramenta no roteador e cubra criação, consulta, encerramento e repetição. Valide no terminal, confira no celular, reinicie o servidor e abra uma cópia de segurança. O objetivo é acompanhar o registro por toda a arquitetura sem alterar o motor de linguagem.

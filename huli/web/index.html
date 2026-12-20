@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1017">
+  <title>HULI · Assistente pessoal</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <main id="login">
+    <form id="access">
+      <div class="orb" aria-hidden="true"><div class="wave"></div></div>
+      <h1>HULI</h1>
+      <p>Entre no seu servidor pessoal.</p>
+      <label for="token">Token de acesso</label>
+      <input id="token" type="password" required autocomplete="current-password" placeholder="Cole o token do servidor">
+      <button class="primary">Entrar</button>
+      <small id="loginError" role="alert"></small>
+    </form>
+  </main>
+  <main id="workspace" hidden>
+    <header>
+      <strong id="brand">HULI</strong>
+      <nav aria-label="Seções">
+        <button data-tab="chat" aria-current="page">Conversa</button>
+        <button data-tab="memories">Memória</button>
+        <button data-tab="usage">Consumo</button>
+      </nav>
+      <button id="logout">Sair</button>
+    </header>
+    <div id="alerts" aria-live="polite"></div>
+    <section id="chat" class="page">
+      <div id="stream" role="log" aria-label="Mensagens">
+        <div id="welcome">
+          <div class="orb" aria-hidden="true"><div class="wave"></div></div>
+          <h1 id="greeting"></h1>
+          <p>Como posso ajudar?</p>
+          <div class="suggestions">
+            <button>Minhas tarefas</button>
+            <button>Que horas são?</button>
+            <button>Ajuda</button>
+            <button>Liste os arquivos</button>
+          </div>
+        </div>
+      </div>
+      <form id="composer">
+        <div class="options">
+          <select id="scope" aria-label="Privacidade">
+            <option value="local">Local · com histórico</option>
+            <option value="private">Privado · sem histórico</option>
+            <option value="work" disabled>Trabalho · revisar envio</option>
+          </select>
+          <label><input type="checkbox" id="read" checked> Ouvir respostas</label>
+        </div>
+        <div class="inputbox">
+          <button id="mic" type="button" aria-label="Falar" title="Falar" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg>
+          </button>
+          <textarea id="input" rows="1" maxlength="16000" placeholder="Escreva ou toque no microfone" aria-label="Mensagem"></textarea>
+          <button id="send" class="primary" aria-label="Enviar" title="Enviar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+          </button>
+        </div>
+      </form>
+    </section>
+    <section id="memories" class="page pane" hidden>
+      <h1>Memória</h1>
+      <p>Fatos, preferências e conversas dos seus dispositivos.</p>
+      <div id="entries"></div>
+      <button id="more" hidden>Ver anteriores</button>
+    </section>
+    <section id="usage" class="page pane" hidden>
+      <h1>Consumo da OpenAI</h1>
+      <p id="period"></p>
+      <dl id="figures"></dl>
+      <p>Valores estimados em dólares pelas tarifas do servidor. Reservas incluem chamadas sem confirmação de uso.</p>
+    </section>
+    <div id="status" role="status"></div>
+  </main>
+  <dialog id="review">
+    <h2>Usar créditos da OpenAI?</h2>
+    <p id="estimate"></p>
+    <pre id="preview"></pre>
+    <p>Confirme apenas se todo o texto acima for público e livre de dados pessoais.</p>
+    <form method="dialog">
+      <button value="cancel">Cancelar</button>
+      <button value="local">Usar local</button>
+      <button class="primary" value="public_work_confirmed">É público, enviar</button>
+    </form>
+  </dialog>
+  <dialog id="hand">
+    <h2>A HULI quer usar as mãos</h2>
+    <pre id="handPreview"></pre>
+    <p>Confira exatamente o que será feito na área de trabalho. Nada acontece sem a sua aprovação, e o pedido vale por 10 minutos.</p>
+    <form method="dialog">
+      <button value="refuse">Recusar</button>
+      <button class="primary" value="approve">Aprovar e executar</button>
+    </form>
+  </dialog>
+  <dialog id="edit">
+    <h2>Editar memória</h2>
+    <form method="dialog">
+      <textarea id="editText" rows="7" maxlength="16000" aria-label="Texto da memória"></textarea>
+      <button value="cancel">Cancelar</button>
+      <button class="primary" value="save">Salvar</button>
+    </form>
+  </dialog>
+</body>
+</html>
