@@ -1,0 +1,213 @@
+"""Rotinas de leitura em segundo plano e avisos persistentes nos dois clientes."""
+
+import hashlib
+import logging
+import re
+import threading
+from datetime import UTC, datetime, timedelta
+
+from . import internet
+from .hands import HandError
+
+log = logging.getLogger("huli")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS inbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, remote_id TEXT UNIQUE, sender TEXT, body TEXT
+);
+CREATE TABLE IF NOT EXISTS watches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT UNIQUE NOT NULL, minutes INTEGER NOT NULL,
+    label TEXT NOT NULL, last_status TEXT, fingerprint TEXT, checked TEXT, enabled INTEGER DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+
+
+def stamp(now):
+    return now.astimezone(UTC).isoformat()
+
+
+def setting(db, key, default=""):
+    row = db.execute("SELECT value FROM settings WHERE name=?", (key,)).fetchone()
+    return row[0] if row else default
+
+
+def save(db, key, value):
+    db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (key, value))
+
+
+def notice(db, text, due):
+    db.execute("INSERT INTO items(kind,text,due) VALUES ('aviso',?,?)", (text, stamp(due)))
+
+
+def appointment(when, title, memory, now):
+    if when <= now:
+        raise HandError("Escolha uma data e hora futuras.")
+    with memory.connect() as db:
+        ident = db.execute(
+            "INSERT INTO items(kind,text,due) VALUES ('agenda',?,?)", (title, stamp(when))
+        ).lastrowid
+        if when.date() > now.date():
+            notice(db, f"Amanhã às {when:%H:%M} · {title}", max(now, when - timedelta(days=1)))
+        notice(db, f"Agora · {title}", when)
+    return f"Compromisso {ident} na agenda local em {when:%d/%m/%Y às %H:%M}."
+
+
+class Routines:
+    def __init__(self, bot, accounts):
+        self.cfg = bot.cfg
+        self.zone = bot.zone
+        self.memory = bot.memory
+        self.accounts = accounts
+        self.stop = threading.Event()
+        self.lock = threading.Lock()
+        with self.memory.connect() as db:
+            db.executescript(SCHEMA)
+            db.execute("DELETE FROM watches WHERE label='MEDYNX' AND url<>?", (self.cfg.medynx,))
+            if self.cfg.medynx and self.cfg.internet:
+                internet.validate(self.cfg.medynx)
+                db.execute(
+                    "INSERT OR IGNORE INTO watches(url,minutes,label) VALUES(?,15,'MEDYNX')",
+                    (self.cfg.medynx,),
+                )
+        if self.cfg.morning:
+            self.check_hour(self.cfg.morning)
+
+    @staticmethod
+    def check_hour(hour):
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", hour):
+            raise HandError("Use HH:MM no horário do resumo, por exemplo 07:00.")
+
+    def set_morning(self, hour):
+        if hour:
+            self.check_hour(hour)
+        with self.memory.connect() as db:
+            save(db, "morning", hour)
+        return f"Resumo diário às {hour}." if hour else "Resumo diário desligado."
+
+    def watch(self, url, minutes):
+        internet.validate(url)
+        if not 5 <= minutes <= 1440:
+            raise HandError("Escolha um intervalo entre 5 e 1440 minutos.")
+        with self.memory.connect() as db:
+            db.execute(
+                """INSERT INTO watches(url,minutes,label) VALUES(?,?,'site')
+                       ON CONFLICT(url) DO UPDATE SET minutes=excluded.minutes,enabled=1,checked=NULL""",
+                (url, minutes),
+            )
+            ident = db.execute("SELECT id FROM watches WHERE url=?", (url,)).fetchone()[0]
+        return f"Monitor {ident} ativo a cada {minutes} min. Avisarei quando mudar."
+
+    def cancel(self, ident):
+        with self.memory.connect() as db:
+            found = db.execute(
+                "UPDATE watches SET enabled=0 WHERE id=? AND enabled=1", (ident,)
+            ).rowcount
+        return "Monitor desativado." if found else "Monitor ativo não encontrado."
+
+    def overview(self):
+        with self.memory.connect() as db:
+            hour = setting(db, "morning", self.cfg.morning)
+            rows = db.execute("SELECT * FROM watches WHERE enabled=1 ORDER BY id").fetchall()
+        lines = ["Resumo diário · " + (hour or "desligado")]
+        if not self.cfg.internet:
+            lines.append("Consultas externas desativadas.")
+        for row in rows:
+            checked = "aguardando"
+            if row["checked"]:
+                instant = datetime.fromisoformat(row["checked"]).astimezone(self.zone)
+                checked = f"{instant:%d/%m %H:%M} · {row['last_status']}"
+            lines.append(f"Monitor {row['id']} · {row['url']} · {row['minutes']} min · {checked}")
+        return "\n".join(lines)
+
+    def digest(self, now, include_google=True, agenda_only=False):
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        end = start + timedelta(days=1)
+        lines = [f"Agenda de {now:%d/%m/%Y}"]
+        with self.memory.connect() as db:
+            rows = db.execute(
+                """SELECT kind,text,due FROM items
+                WHERE done=0 AND kind IN ('agenda','lembrete') AND due>=? AND due<? ORDER BY due,id""",
+                (stamp(start), stamp(end)),
+            ).fetchall()
+        for row in rows:
+            if row["kind"] == "agenda" or not agenda_only:
+                hour = datetime.fromisoformat(row["due"]).astimezone(self.zone)
+                lines.append(f"{hour:%H:%M} · {row['kind']} · {row['text'][:220]}")
+        if include_google and self.cfg.internet and self.accounts.calendar_authorized():
+            try:
+                lines.extend("Google · " + line for line in self.accounts.calendar(now))
+            except (HandError, ValueError, KeyError, TypeError, AttributeError):
+                lines.append("Google Agenda indisponível.")
+        if len(lines) == 1:
+            lines.append("Sem compromissos locais para o dia.")
+        if not agenda_only:
+            lines.extend("Tarefa · " + row["text"][:180] for row in self.memory.items("tarefa")[:8])
+        return "\n".join(lines)
+
+    def _morning(self, now):
+        today = now.date().isoformat()
+        with self.memory.connect() as db:
+            hour = setting(db, "morning", self.cfg.morning)
+            if not hour or now.strftime("%H:%M") < hour or setting(db, "last_day") == today:
+                return
+        text = self.digest(now)
+        # Só marca o dia se o mesmo commit gravar o aviso. Recupera após reinício.
+        with self.memory.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if (
+                setting(db, "last_day") != today
+                and setting(db, "morning", self.cfg.morning) == hour
+            ):
+                notice(db, text, now)
+                save(db, "last_day", today)
+
+    def _check(self, row, now):
+        if (
+            row["checked"]
+            and datetime.fromisoformat(row["checked"]) + timedelta(minutes=row["minutes"]) > now
+        ):
+            return
+        try:
+            status, content = internet.inspect(row["url"])
+        except (HandError, ValueError):
+            status, content = "sem resposta verificável", ""
+        fingerprint = (
+            hashlib.sha256(content.encode()).hexdigest() if content else row["fingerprint"]
+        )
+        changed = row["last_status"] != status if row["checked"] else not content
+        if content and row["fingerprint"] and row["fingerprint"] != fingerprint:
+            changed = True
+            detail = "conteúdo mudou · " + status
+        else:
+            detail = status
+        with self.memory.connect() as db:
+            updated = db.execute(
+                """UPDATE watches SET checked=?,last_status=?,fingerprint=?
+                WHERE enabled=1 AND id=? AND checked IS ?""",
+                (stamp(now), status, fingerprint, row["id"], row["checked"]),
+            ).rowcount
+            if updated and changed:
+                notice(db, f"{row['label']} · {detail}\n{row['url']}", now)
+        log.info("acao=monitor id=%s alteracao=%s", row["id"], bool(changed))
+
+    def tick(self, now):
+        with self.lock:
+            self._morning(now)
+            if not self.cfg.internet:
+                return
+            with self.memory.connect() as db:
+                rows = db.execute("SELECT * FROM watches WHERE enabled=1").fetchall()
+            for row in rows:
+                if self.stop.is_set():
+                    break
+                self._check(row, now)
+
+    def run(self):
+        while not self.stop.is_set():
+            try:
+                self.tick(datetime.now(self.zone))
+            except Exception as exc:
+                # Um serviço externo com falha não deve matar o agendador.
+                log.warning("acao=rotina falhou=%s", type(exc).__name__)
+            self.stop.wait(30)

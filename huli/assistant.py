@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from .brain.engines import EngineError
 from .brain.router import Router
+from .connections import Connections, HELP
 from .hands import READ_TOOLS, HandError, Hands, parse
 from .memory import Memory
 from .skills.router import dispatch
@@ -21,6 +22,7 @@ class Assistant:
         self.memory = Memory(cfg.db)
         self.brain = Router(cfg, self.memory)
         self.hands = Hands(cfg.workspace)
+        self.connections = Connections(self)
 
     def ask(self, text, scope="local"):
         text = re.sub(
@@ -31,9 +33,15 @@ class Assistant:
             text, scope = text[private.end() :].strip(), "private"
         if not text:
             return {"text": "Qual é o seu pedido?", "source": "local"}
-        result = dispatch(text, self.memory, datetime.now(self.zone))
+        now = datetime.now(self.zone)
+        connected = self.connections.ask(text, scope, now)
+        if connected is not None:
+            return connected
+        result = dispatch(text, self.memory, now)
         if result:
             source, answer = result
+            if source == "ajuda":
+                answer += "\n\n" + HELP
         else:
             hand = self._hands_command(text)
             if hand is not None:
@@ -57,7 +65,7 @@ class Assistant:
                 )
             if scope == "local":
                 # Comandos e ações de exclusão não geram uma segunda cópia no histórico.
-                self.memory.add("conversa", f"Usuário: {text}\n{self.cfg.name}: {answer}")
+                self.memory.exchange(text, self.cfg.name, answer)
         log.info("acao=responder origem=%s modo=%s", source, scope)
         return {"text": answer, "source": source}
 
@@ -111,4 +119,8 @@ class Assistant:
         return {"text": answer, "source": source}
 
     def due(self):
-        return self.memory.items("lembrete", datetime.now(UTC).isoformat())
+        now = datetime.now(UTC).isoformat()
+        notices = self.memory.items("aviso", now)
+        for row in notices:
+            row["kind"] = "aviso"
+        return notices + self.memory.items("lembrete", now)

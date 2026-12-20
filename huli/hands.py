@@ -4,9 +4,9 @@ Regra de ouro, no mesmo espírito da confirmação antes de gastar créditos:
 ler é livre; escrever, apagar e rodar comando só acontecem depois que o
 dono aprova, vendo exatamente o que será feito.
 
-Tudo fica confinado a uma área de trabalho isolada. Não há shell livre:
-comandos passam por uma lista de permitidos, sem rede, sem instalação de
-pacotes e sem elevação. Apagar move para uma lixeira interna, nunca apaga
+As operações de arquivos resolvem caminhos na área de trabalho. Comandos
+passam por uma lista de permitidos. O pytest executa o código do projeto
+com as permissões do servidor. Apagar move para uma lixeira interna, nunca apaga
 de forma definitiva.
 """
 
@@ -83,7 +83,10 @@ class Hands:
     # -- confinamento -----------------------------------------------------
 
     def _base(self):
-        self.root.mkdir(parents=True, exist_ok=True)
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            raise HandError("Confira a pasta HULI_WORKSPACE e sua permissão de escrita.") from None
         return self.root.resolve()
 
     def resolve(self, relative, allow_root=False):
@@ -434,6 +437,14 @@ class Hands:
         if tool not in WRITE_TOOLS:
             raise HandError("Essa ação não precisa de aprovação.")
         preview = self.preview(tool, args)
+        return self._queue(tool, preview, args, context)
+
+    def external(self, tool, preview, execute):
+        # Só o roteador de comandos explícitos registra estas funções. A interface
+        # do modelo aceita exclusivamente os nomes e argumentos da fase 1.
+        return self._queue(tool, preview, {}, None, execute)
+
+    def _queue(self, tool, preview, args, context, execute=None):
         ticket = secrets.token_urlsafe(24)
         with self.lock:
             now = time.monotonic()
@@ -443,6 +454,7 @@ class Hands:
             self.pending[ticket] = {
                 "expires": now + APPROVAL_SECONDS,
                 "tool": tool,
+                "execute": execute,
                 "args": dict(args),
                 "preview": preview,
                 "context": context,
@@ -469,7 +481,10 @@ class Hands:
             log.info("acao=maos_recusada ferramenta=%s", entry["tool"])
             return "Tudo bem, não fiz nada.", entry["context"], entry["tool"]
         try:
-            result = self._execute(entry["tool"], entry["args"])
+            if entry["execute"]:
+                result = entry["execute"]()
+            else:
+                result = self._execute(entry["tool"], entry["args"])
         except HandError as error:
             result = f"Não consegui: {error}"
         log.info("acao=maos_executada ferramenta=%s", entry["tool"])

@@ -28,6 +28,22 @@ class Config:
     whisper_model: str = ""
     ffmpeg_bin: str = "ffmpeg"
     espeak_bin: str = "espeak-ng"
+    internet: bool = True
+    search_key: str = ""
+    medynx: str = ""
+    morning: str = ""
+    google_file: str = ""
+    wa_token: str = ""
+    wa_phone: str = ""
+    wa_version: str = "v23.0"
+    wa_verify: str = ""
+    wa_secret: str = ""
+    piper_bin: str = "piper"
+    piper_model: str = ""
+    xtts_python: str = ""
+    xtts_model: str = ""
+    voice_sample: str = ""
+    consent: bool = False
     cloud_enabled: bool = False
     cloud_key: str = ""
     cloud_model: str = "gpt-5.4-mini"
@@ -64,10 +80,13 @@ def load():
     for key in ("nome", "tom", "usuario"):
         if not isinstance(personality.get(key), str) or not personality[key].strip():
             raise ValueError(f"Preencha {key} no arquivo de personalidade.")
+    workspace = Path(env("HULI_WORKSPACE", "data/area_de_trabalho"))
+    if env("HULI_DATA_DIR") and workspace == Path("data/area_de_trabalho"):
+        workspace = Path(env("HULI_DATA_DIR")) / "area_de_trabalho"
     return Config(
         token=env("HULI_TOKEN", ""),
         db=Path(env("HULI_DB", "data/huli.sqlite3")),
-        workspace=Path(env("HULI_WORKSPACE", "data/area_de_trabalho")),
+        workspace=workspace,
         tz=env("HULI_TIMEZONE", "America/Sao_Paulo"),
         name=personality["nome"],
         tone=personality["tom"],
@@ -81,6 +100,22 @@ def load():
         whisper_model=env("HULI_WHISPER_MODEL", ""),
         ffmpeg_bin=env("HULI_FFMPEG_BIN", "ffmpeg"),
         espeak_bin=env("HULI_ESPEAK_BIN", "espeak-ng"),
+        internet=env("HULI_INTERNET", "true").lower() == "true",
+        search_key=env("HULI_BRAVE_KEY", ""),
+        medynx=env("HULI_MEDYNX_URL", "https://medynx.site.je/?i=1").strip(),
+        morning=env("HULI_MORNING", "07:00").strip(),
+        google_file=env("HULI_GOOGLE_FILE", ""),
+        wa_token=env("HULI_WA_TOKEN", ""),
+        wa_phone=env("HULI_WA_PHONE_ID", ""),
+        wa_version=env("HULI_WA_VERSION", "v23.0"),
+        wa_verify=env("HULI_WA_VERIFY_TOKEN", ""),
+        wa_secret=env("HULI_WA_APP_SECRET", ""),
+        piper_bin=env("HULI_PIPER_BIN", "piper"),
+        piper_model=env("HULI_PIPER_MODEL", ""),
+        xtts_python=env("HULI_XTTS_PYTHON", ""),
+        xtts_model=env("HULI_XTTS_MODEL", ""),
+        voice_sample=env("HULI_VOICE_SAMPLE", ""),
+        consent=env("HULI_VOICE_CONSENT", "false").lower() == "true",
         cloud_enabled=env("HULI_OPENAI_ENABLED", "false").lower() == "true",
         cloud_key=env("OPENAI_API_KEY", ""),
         cloud_model=env("HULI_OPENAI_MODEL", "gpt-5.4-mini"),

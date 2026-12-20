@@ -97,3 +97,6 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto;p
   #stream {padding:14px 4px}
 }
 @media(max-height:570px) {#welcome .orb {display:none}#welcome {padding:0}.suggestions {margin-top:10px}}
+
+.alert {white-space:pre-wrap;overflow-wrap:anywhere}
+.alert button {flex-shrink:0}

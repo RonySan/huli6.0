@@ -17,6 +17,7 @@ ProtectHome=true
 PrivateTmp=true
 ReadWritePaths=/var/lib/huli
 Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=HULI_DATA_DIR=/var/lib/huli
 
 [Install]
 WantedBy=multi-user.target

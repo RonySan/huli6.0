@@ -1,4 +1,4 @@
-# Autoverificação da HULI v1
+# Autoverificação da HULI 6.1
 
 Esta matriz liga os requisitos ao código entregue. Os testes foram executados em Linux com Python 3.12. O objetivo é distinguir o comportamento observado das partes que ainda dependem dos seus aparelhos e das suas contas.
 
@@ -15,21 +15,36 @@ Esta matriz liga os requisitos ao código entregue. Os testes foram executados e
 | 4a. Ollama | `Ollama` em `engines.py`, `transport.py` e `config.py` | Modelo configurável, conexão local, verificação de modelo remoto, limites e mensagens em português. HTTP testado com servidor substituto. A qualidade e a velocidade do modelo real dependem da instalação. |
 | 4b. Regras offline | `Rules` em `engines.py`, `huli/skills/router.py` | Comandos, saudação e ajuda exercitados sem modelo. Desligamento e modelo ausente simulados. |
 | 4c. OpenAI opcional | `OpenAI` em `engines.py`, `.env.example`, `README.md` §4 | Integração via Responses API com credencial de ambiente. A configuração inicial bloqueia gastos. O teste substitui a resposta do provedor. |
-| 4d. Roteamento privado e aviso de créditos | `huli/assistant.py`, `huli/brain/router.py`, `huli/web/app.js`, `terminal.py` | Mensagens locais e privadas, áudio e ferramentas permanecem no fluxo local. Só Trabalho pode propor uma tarefa de texto revisada e confirmada como pública. A heurística de dados pessoais não é um classificador infalível. |
+| 4d. Roteamento privado e aviso de créditos | `huli/assistant.py`, `huli/brain/router.py`, `huli/web/app.js`, `terminal.py` | Conversas comuns usam o motor local. Modo Privado bloqueia os conectores externos do pedido. Consultas explícitas e rotinas têm acesso aos provedores configurados. Só Trabalho pode propor uma tarefa de texto revisada e confirmada como pública. A heurística de dados pessoais não é um classificador infalível. |
 | 4d. Limite e registro mensais | `huli/brain/budget.py`, tabela `usage` em `memory.py`, `/api/usage` | Testados reserva concorrente, confirmação única, saldo insuficiente, mês seguinte, uso medido e falha após tentativa. O valor em dólares é uma estimativa local dependente das tarifas. |
 | Recomendação para Ryzen 5, 32 GB e RX 550 | `README.md` §2 e §7 | Qwen3 8B para iniciar, 14B para trabalho local mais exigente e 4B para menor espera. Orientação de CPU, RAM, português, armazenamento e comparação de capacidade com a nuvem. |
 | 5 e 5a. Voz gratuita e modular | `huli/voice.py`, `huli/web/voice.js`, `huli/api.py` | Reconhecimento e síntese locais do navegador quando disponíveis. Alternativa central com FFmpeg, whisper.cpp e eSpeak NG. Reconhecimento, síntese e eventos do navegador exercitados com substitutos. A conversão do FFmpeg foi executada de fato. |
-| 5b. Substituição futura de voz | Contrato `Voice`, fábrica `create_app`, `README.md` §5 | O ponto de injeção aceita outro adaptador com o mesmo contrato. Clonagem e perfis de voz são etapas futuras. |
+| 5b. Substituição futura de voz | Contrato `Voice`, fábrica `create_app`, `README.md` §5 | O ponto de injeção aceita outro adaptador com o mesmo contrato. Piper e o processo opcional XTTS seguem o mesmo contrato. A personalização com amostra real exige autorização do locutor. |
 | 6. Memória compartilhada | `huli/memory.py`, `huli/skills/memories.py`, `tests/test_memory.py` | Fatos, preferências, histórico, busca de contexto, paginação, edição, exclusão e reabertura do banco testados. Um proprietário por instalação. |
 | 7. Ferramentas independentes | `huli/skills/clock.py`, `reminders.py`, `tasks.py`, `notes.py`, `calculator.py` e `router.py` | Nome, descrição, exemplo e função em cada ferramenta. Lembretes são persistentes, com alerta por consulta dos clientes. Avisos com o aparelho suspenso exigirão push. |
 | 8. Token, logs e acesso remoto | `preparar.py`, `huli/api.py`, `servidor.py`, `README.md` §7–9 | Token aleatório, rotas privadas autenticadas, registro da ação e acesso indicado por VPN e HTTPS. Teste de recusa sem token e inspeção do log de um comando. |
 | 9. Personalidade | `personalidade.json`, `huli/config.py`, `huli/brain/engines.py` | Nome, tom e vocativo editáveis. O perfil orienta a conversa local. |
-| 10. Testes automatizados | `tests/` e `requirements-dev.txt` | 37 testes pytest aprovados na máquina de validação, incluindo integração HTTP, ferramentas, memória, voz e backup. |
+| 10. Testes automatizados | `tests/` e `requirements-dev.txt` | Suíte pytest na máquina de validação, incluindo integração HTTP, ferramentas, memória, voz e backup. |
 | 11. Manual e evolução | `README.md` §1–11, `backup.py`, `deploy/` | Instruções para PowerShell, Ubuntu Server, Ollama, dois HDs, restauração, systemd, celular, acesso remoto, chave opcional, ferramenta de exemplo e seis fases de evolução. |
 | Árvore, estudo e autoverificação | Início de `README.md`, `ROTEIRO.md` e este arquivo | Árvore antes dos exemplos, leitura módulo por módulo e exercícios de evolução. |
 | Dependências e organização | `requirements.txt`, `requirements-dev.txt`, módulos em `huli/` | Versões das dependências Python fixadas. Programas opcionais de voz e modelos são instalados separadamente. |
 
-## O que foi exercitado
+## Validação da versão 6.1
+
+Foram aprovados **77 testes** com Python 3.12 em Linux, com avisos tratados como erros. A contagem pode variar em sistemas sem FFmpeg ou suporte a links simbólicos.
+
+| Área | Implementação e evidência |
+| --- | --- |
+| Histórico | `huli/memory.py` e `tests/test_upgrade.py`. Migração de uma base antiga, limites dos turnos, alteração e exclusão de conversas multilinha. |
+| Instalação | `atualizar_windows.py` testado em pastas temporárias no Linux com a estrutura do ambiente virtual simulada. Cópia de segurança, token, SQLite, arquivo JS e ativação do Piper conferidos. O arquivo BAT requer Windows. |
+| Mãos | `huli/hands.py`. Criação real mediante aprovação, leitura e pytest em projeto temporário. Recusa pelo painel e uso único do pedido. |
+| Internet | `huli/internet.py`. Busca, clima e MEDYNX também exercitados com respostas reais pelo transporte HTTPS do ambiente de teste, pois a resolução DNS direta estava indisponível. A página pública do MEDYNX respondeu HTTP 200 com verificação JavaScript. Estado interno do aplicativo inconclusivo. |
+| Rotinas | `huli/routines.py` e `tests/test_connections.py`. Simulação de relógio, reinício, véspera, recuperação do monitor e dispensa dos avisos. |
+| Modelo e voz | Ollama com `qwen3:8b` em CPU respondeu a uma pergunta e resumiu um texto de teste. O Piper gerou WAV real a 22.050 Hz. Contrato de consentimento do XTTS testado com simulador. |
+| Contas | `conectar_google.py`, `huli/accounts.py` e `huli/whatsapp.py`. Provedores simulados para autorização, resumo, rascunho, envio, evento e webhook. Conexões reais dependem das credenciais do proprietário. |
+| Ubuntu | `deploy/instalar-ubuntu.sh` passou em `bash -n`. O systemd validou uma cópia da unidade com os caminhos do ambiente de teste. O hardware, os discos e a VPN de destino ainda exigem implantação. |
+
+## Cenários da suíte e das verificações anteriores
 
 - Instalação em ambiente virtual limpo, preparação repetida sem trocar o token, início do servidor Uvicorn, CLI e navegador usando o mesmo banco.
 - Execução de `python -m pytest -q` e verificação estática com Ruff. O caso de concorrência dispara cinco tentativas quando cabe apenas uma reserva.

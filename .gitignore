@@ -23,3 +23,13 @@ __pycache__/
 *.bak
 _backup*/
 backups/
+
+# Autorizações e vozes locais
+*client_secret*.json
+credentials.json
+google-token.json
+*.wav
+*.onnx*
+*.pth
+.voz*/
+.ruff_cache/

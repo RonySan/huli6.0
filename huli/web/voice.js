@@ -25,7 +25,7 @@ export class Voice {
     const synth = window.speechSynthesis;
     const local = synth?.getVoices().find(v => v.localService && /^pt[-_]BR/i.test(v.lang));
     const chunks = text.match(/[\s\S]{1,240}(?:\s|$)|[\s\S]{1,240}/g) || [];
-    if ((this.info.voice === "browser" || !this.info.speak) && local) {
+    if (((this.info.voice === "browser" && !this.info.server_tts) || !this.info.speak) && local) {
       for (const chunk of chunks) {
         const line = new SpeechSynthesisUtterance(chunk);
         line.voice = local;

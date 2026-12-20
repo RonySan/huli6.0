@@ -107,7 +107,8 @@ async function handReview(proposal) {
   handOpen = true;
   try {
     $("handPreview").textContent = proposal.preview;
-    const action = await openDialog("hand");
+    const choice = await openDialog("hand");
+    const action = choice === "approve" ? "approve" : "refuse";
     status("Processando a escolha…");
     return await api("hands/decision", {action, ticket: proposal.ticket});
   } finally {
@@ -187,12 +188,13 @@ async function poll() {
     if (current.size === knownAlerts.size && rows.every(row => knownAlerts.has(row.id))) return;
     $("alerts").replaceChildren();
     for (const row of rows) {
-      const bar = element("div", "Lembrete " + row.id + " · " + row.text);
+      const label = row.kind === "aviso" ? "Aviso" : "Lembrete";
+      const bar = element("div", label + " " + row.id + " · " + row.text);
       bar.className = "alert";
       const button = element("button", "Dispensar");
       button.onclick = async () => {
         try {
-          await api("chat", {text: "dispensar lembrete " + row.id});
+          await api("chat", {text: "dispensar " + label.toLowerCase() + " " + row.id});
           poll();
         } catch (error) { status(error.message); }
       };
@@ -201,7 +203,7 @@ async function poll() {
     }
     const fresh = rows.filter(row => !knownAlerts.has(row.id));
     if (fresh.length && $("read").checked && !listening && !busy) {
-      voice.speak("Lembrete. " + fresh.map(row => row.text).join(". "));
+      voice.speak("Aviso. " + fresh.map(row => row.text).join(". "));
     }
     knownAlerts = current;
   } catch (error) { status(error.message); }

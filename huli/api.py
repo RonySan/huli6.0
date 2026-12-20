@@ -3,6 +3,8 @@
 import base64
 import logging
 import secrets
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -14,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from starlette.concurrency import run_in_threadpool
 
+from . import whatsapp
 from .assistant import Assistant
 from .voice import LocalVoice, Voice, VoiceError
 
@@ -48,8 +51,22 @@ def error(code, detail):
 
 
 def create_app(cfg, voice: Voice | None = None):
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     assistant = Assistant(cfg)
+    jobs = assistant.connections.jobs
+
+    @asynccontextmanager
+    async def lifespan(app):
+        jobs.stop.clear()
+        worker = threading.Thread(target=jobs.run, name="huli-rotinas", daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            jobs.stop.set()
+            await run_in_threadpool(worker.join, 3)
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    whatsapp.register(app, cfg, assistant.memory)
     memory = assistant.memory
     voice = voice or LocalVoice(cfg)
     app.state.assistant = assistant
@@ -108,6 +125,9 @@ def create_app(cfg, voice: Voice | None = None):
             "speak": voice.can_speak,
             "cloud": cfg.cloud_enabled and cfg.engine != "rules",
             "hands": True,
+            "version": "6.1",
+            "internet": cfg.internet,
+            "server_tts": bool(cfg.piper_model or cfg.voice_sample),
         }
 
     def with_audio(result):

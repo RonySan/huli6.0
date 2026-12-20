@@ -19,6 +19,11 @@ def run(text, memory, now):
             due = datetime.fromisoformat(row["due"]).astimezone(now.tzinfo)
             lines.append(f"{row['id']} · {due:%d/%m/%Y %H:%M} · {row['text']}")
         return "\n".join(lines) or "Nenhum lembrete pendente."
+    alert = re.fullmatch(r"dispensar aviso (\d{1,15})", text, re.IGNORECASE)
+    if alert:
+        if memory.finish("aviso", int(alert[1])):
+            return "Aviso encerrado."
+        return "Aviso não encontrado."
     finish = re.fullmatch(r"(?:dispensar|cancelar) lembrete (\d{1,15})", text, re.IGNORECASE)
     if finish:
         if memory.finish("lembrete", int(finish[1])):

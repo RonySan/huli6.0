@@ -62,8 +62,9 @@ def main():
                 due = api("reminders/due")
                 for item in due:
                     if item["id"] not in seen:
+                        kind = item.get("kind", "lembrete")
                         print(
-                            f"\n\aLembrete {item['id']}: {item['text']} | dispensar lembrete {item['id']}"
+                            f"\n\a{kind} {item['id']}: {item['text']} | dispensar {kind} {item['id']}"
                         )
                 seen = {item["id"] for item in due}
             except RuntimeError:

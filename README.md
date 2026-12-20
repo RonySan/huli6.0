@@ -1,73 +1,97 @@
-# HULI • assistente pessoal em Python
+# HULI 6.1 • assistente pessoal em Python
 
-Projeto educacional v1, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
+Projeto educacional 6.1, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
 
 **Ordem de leitura** — veja a árvore, faça o primeiro teste, abra os arquivos Python e siga [o roteiro de estudo](ROTEIRO.md). A [verificação por requisito](VERIFICACAO.md) registra o que foi testado e os limites desta versão.
+
+## Atualizar a instalação existente no Windows
+
+1. Feche a HULI com **Ctrl+C** na janela do servidor. Baixe o [ZIP do repositório](https://github.com/RonySan/huli6.0/archive/refs/heads/main.zip) e extraia em **Downloads**, separado da instalação atual.
+2. Na pasta recém-extraída, abra **ATUALIZAR_HULI.bat**. O destino é `C:\huli-estudo-v1\huli-estudo-v1`. O atualizador instala dependências, testa a nova cópia, faz backup do código substituído, da configuração original e do SQLite existente em uma pasta irmã `_backup_huli_...`. Guarde essa pasta em particular. O arquivo legado `huli\web\app.js.txt` vai para o backup e o navegador passa a usar o `app.js` do projeto.
+3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz Piper quando ainda não há voz neural configurada e adiciona `HULI_PIPER_MODEL` ao `.env` após testá-la. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
+4. Abra **INICIAR_HULI.bat** na pasta de destino, entre com o token de sempre e digite `rotinas`. Para testar as mãos, peça `Crie o arquivo teste.txt com Bom dia`, confira a prévia, aprove e peça `Leia o arquivo teste.txt`. Para receber uma mudança em Python ou `.env`, reinicie o processo do servidor. Uma recarga do Chrome atualiza a interface.
 
 ## Árvore do projeto
 
 ```text
-huli-estudo-v1/
+huli6.0-main/
+├── .env.example
+├── .gitignore
+├── ATUALIZAR_HULI.bat
+├── INICIAR_HULI.bat
 ├── README.md
 ├── ROTEIRO.md
 ├── VERIFICACAO.md
-├── .env.example
-├── .gitignore
+├── atualizar_windows.py
+├── backup.py
+├── conectar_google.py
+├── iniciar_huli.py
 ├── personalidade.json
-├── requirements.txt
-├── requirements-dev.txt
 ├── preparar.py
+├── requirements-dev.txt
+├── requirements-google.txt
+├── requirements-voz.txt
+├── requirements-xtts.txt
+├── requirements.txt
 ├── servidor.py
 ├── terminal.py
-├── backup.py
+├── deploy/
+│   ├── huli-backup.service
+│   ├── huli-backup.timer
+│   ├── huli.service
+│   └── instalar-ubuntu.sh
 ├── huli/
 │   ├── __init__.py
-│   ├── config.py
+│   ├── accounts.py
 │   ├── api.py
 │   ├── assistant.py
+│   ├── config.py
+│   ├── connections.py
 │   ├── hands.py
+│   ├── internet.py
 │   ├── memory.py
+│   ├── routines.py
 │   ├── voice.py
+│   ├── whatsapp.py
+│   ├── xtts_local.py
 │   ├── brain/
 │   │   ├── __init__.py
+│   │   ├── budget.py
 │   │   ├── engines.py
 │   │   ├── router.py
-│   │   ├── budget.py
 │   │   └── transport.py
 │   ├── skills/
 │   │   ├── __init__.py
-│   │   ├── router.py
-│   │   ├── clock.py
-│   │   ├── reminders.py
-│   │   ├── tasks.py
-│   │   ├── notes.py
 │   │   ├── calculator.py
-│   │   └── memories.py
+│   │   ├── clock.py
+│   │   ├── memories.py
+│   │   ├── notes.py
+│   │   ├── reminders.py
+│   │   ├── router.py
+│   │   └── tasks.py
 │   └── web/
+│       ├── app.js
 │       ├── index.html
 │       ├── style.css
-│       ├── app.js
 │       └── voice.js
-├── deploy/
-│   ├── huli.service
-│   ├── huli-backup.service
-│   └── huli-backup.timer
 └── tests/
     ├── conftest.py
+    ├── test_api.py
+    ├── test_brain.py
+    ├── test_connections.py
+    ├── test_hands.py
     ├── test_memory.py
     ├── test_skills.py
-    ├── test_brain.py
-    ├── test_api.py
-    ├── test_hands.py
+    ├── test_upgrade.py
     └── test_voice_backup.py
 ```
 
 ## 1. Primeiro teste no Windows
 
-Extraia o ZIP de modo que exista `C:\huli-estudo-v1\servidor.py`. Este projeto tem pasta, ambiente e banco próprios. Use Python 3.12 de 64 bits com o inicializador `py`. Execute os comandos no **PowerShell**. Os caminhos abaixo usam o Python do ambiente diretamente, inclusive quando a ativação de scripts do PowerShell está restrita.
+Para uma instalação nova, extraia o ZIP de modo que exista `C:\huli-estudo-v1\huli-estudo-v1\servidor.py`. Abra `INICIAR_HULI.bat` nessa pasta ou siga o caminho manual abaixo. Este projeto tem pasta, ambiente e banco próprios. Use Python 3.12 de 64 bits com o inicializador `py`. Execute os comandos no **PowerShell**. Os caminhos abaixo usam o Python do ambiente diretamente, inclusive quando a ativação de scripts do PowerShell está restrita.
 
 ```powershell
-cd C:\huli-estudo-v1
+cd C:\huli-estudo-v1\huli-estudo-v1
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe preparar.py
@@ -82,13 +106,13 @@ O preparador cria `.env` na primeira execução e mostra um token aleatório. Co
 4. Para testar o cliente de terminal, abra outra janela do PowerShell e execute o bloco seguinte. Cole o mesmo token quando for solicitado. A digitação fica oculta.
 
 ```powershell
-cd C:\huli-estudo-v1
+cd C:\huli-estudo-v1\huli-estudo-v1
 .\.venv\Scripts\python.exe terminal.py
 ```
 
 Digite `ajuda` no terminal. Use `sair` para fechar o cliente e Ctrl+C na janela do servidor para encerrá-lo. Nas próximas vezes, rode apenas `.\.venv\Scripts\python.exe servidor.py` na pasta do projeto. Para usar outra porta, altere `HULI_PORT` e passe a URL correspondente a `terminal.py --url`.
 
-**Teste rápido sem modelo.** Ajuste `HULI_ENGINE=rules` em `.env` e reinicie. Para o modo completo, siga a próxima seção. As quatro dependências de execução são FastAPI (API e validação), Uvicorn (servidor), python-dotenv (configuração) e tzdata (fusos, inclusive no Windows). SQLite, HTTP de saída e o terminal usam a biblioteca padrão. Os testes instalam pytest e HTTPX separadamente.
+**Teste rápido sem modelo.** Ajuste `HULI_ENGINE=rules` em `.env` e reinicie. Para o modo completo, siga a próxima seção. As quatro dependências de execução são FastAPI (API e validação), Uvicorn (servidor), python-dotenv (configuração) e tzdata (fusos, inclusive no Windows). SQLite, HTTP de saída e o terminal usam a biblioteca padrão. O instalador também inclui pytest para o comando “Rode os testes”. HTTPX é adicional para a suíte da própria HULI.
 
 ## 2. Ollama, CPU e memória
 
@@ -142,11 +166,11 @@ Use os IDs que a sua HULI devolver. Tarefas, notas e lembretes compartilham uma 
 
 **Entrega dos avisos.** Crie um lembrete para dois minutos à frente. Deixe o painel em primeiro plano ou o terminal aberto. Ambos consultam o servidor a cada 15 segundos e mostram avisos vencidos até a dispensa. O navegador tenta ler novos avisos quando a voz está ligada. O terminal emite também um sinal. Sem cliente ativo, o lembrete aguarda a próxima consulta. O sistema operacional pode suspender a aba com a tela bloqueada. Notificação push é uma evolução.
 
-**O que fica no banco.** Um arquivo SQLite atende todos os aparelhos autenticados, com um único perfil. Conversas locais são registradas em pares de pergunta e resposta. Antes de uma geração local, a busca compara palavras, desconsidera acentos e combina até cinco coincidências, três conversas recentes e duas preferências. A busca usa trechos de 600 caracteres das últimas 80 preferências, 150 fatos e 60 conversas. Uma correção afeta o registro indicado. Outras conversas que mencionem o mesmo assunto podem ser apagadas separadamente. Comandos atuam nas tabelas próprias, sem cópia automática no histórico. Apagar memórias preserva tarefas, notas, lembretes, contabilidade e cópias de segurança anteriores.
+**O que fica no banco.** Um arquivo SQLite atende todos os aparelhos autenticados, com um único perfil. Conversas locais são registradas em pares de pergunta e resposta. Antes de uma geração local, a busca compara palavras, desconsidera acentos e combina até cinco coincidências, duas preferências e até cinco pares de conversa. A busca usa trechos de 600 caracteres das últimas 80 preferências e 150 fatos. A migração automática mantém os registros antigos. Novos pares têm campos próprios para pergunta e resposta, inclusive com várias linhas e rótulos como “Exemplo”. Uma correção afeta o registro indicado. Outras conversas que mencionem o mesmo assunto podem ser apagadas separadamente. Comandos atuam nas tabelas próprias, sem cópia automática no histórico. Apagar memórias preserva tarefas, notas, lembretes, contabilidade e cópias de segurança anteriores.
 
 ### Mãos fase 1: arquivos e comandos com aprovação
 
-A HULI ganhou as primeiras mãos: ela trabalha numa **área de trabalho isolada**, por padrão `data/area_de_trabalho` dentro do projeto (mude com `HULI_WORKSPACE` no `.env` e reinicie). Tudo o que ela faz com arquivos e comandos fica confinado a essa pasta. Coloque ali os projetos e textos que você quer que ela leia, escreva e teste.
+A HULI ganhou as primeiras mãos: ela trabalha numa **pasta de trabalho**, por padrão `data/area_de_trabalho` dentro do projeto (mude com `HULI_WORKSPACE` no `.env` e reinicie). A pasta é o diretório de execução dos comandos. Coloque ali os projetos e textos que você quer que ela leia, escreva e teste.
 
 A regra é a mesma dos créditos: **ler é livre; escrever, apagar e rodar comando só acontecem depois da sua aprovação**. Quando ela quer fazer algo assim, a tela mostra exatamente o que será feito — o arquivo, o conteúdo, o comando — com botões **Aprovar e executar** e **Recusar**. O pedido vale por 10 minutos e só pode ser usado uma vez. Recusar não executa nada. No terminal, ela mostra a prévia e pede para digitar `APROVAR`.
 
@@ -164,9 +188,54 @@ A regra é a mesma dos créditos: **ler é livre; escrever, apagar e rodar coman
 
 Com o Ollama, você também pode pedir em conversa normal — "leia o relatório e grave um resumo" — e o modelo local chama as ferramentas sozinho: a leitura volta para ele continuar, e a escrita vira o mesmo pedido de aprovação na tela.
 
-**Limites de segurança desta fase.** Caminhos fora da área de trabalho são recusados, inclusive atalhos que escapam dela. Arquivos de segredo (`.env`, chaves `.pem`/`.key`, banco de dados) são bloqueados mesmo dentro da área. Não há shell livre: comandos passam por uma lista de permitidos (`python --version`, `pytest`, `py_compile`, git de leitura), sem rede, sem instalar pacotes, sem elevação, com limite de 60 segundos e de tamanho da saída. O processo do comando não enxerga o token nem as chaves do servidor. Conteúdo de arquivo lido não entra no histórico, não vai para a memória e nunca acompanha uma tarefa para a OpenAI. As decisões ficam registradas no log do servidor sem o conteúdo dos arquivos.
+**Limites das mãos.** A leitura e a escrita da HULI validam caminhos dentro da pasta de trabalho. Os comandos passam por uma lista e pedem aprovação. O processo tem um ambiente reduzido e limite de 60 segundos. O pytest executa código Python com as permissões do processo e pode acessar arquivos e rede. Aprove testes apenas de projetos que conhece. Uma leitura direta fica fora do histórico. Uma resposta gerada pelo modelo local pode incluir trechos lidos e ficar no histórico. Use o modo Privado para evitar esse registro.
 
 Para testar: reinicie a HULI, escreva `liste os arquivos`, depois `crie o arquivo teste.txt com olá, sou a HULI` e aprove na tela. Em seguida peça `leia o arquivo teste.txt`.
+
+### Mãos fase 2 • internet e rotinas
+
+| Pedido | O que acontece |
+| --- | --- |
+| `Tempo em São Paulo` | Temperatura, sensação e previsão de chuva da Open-Meteo |
+| `Pesquise Python` ou `preço de cafeteira francesa` | Até cinco links e trechos públicos encontrados |
+| `Leia a página https://example.org` | Extrai texto estático. Não usa login nem executa JavaScript |
+| `Compare https://example.org e https://example.com` | Mostra trechos e calcula a diferença se ambos exibirem preços em reais. O primeiro valor pode ser uma parcela |
+| `MEDYNX está no ar?` ou `status https://example.org` | Testa resposta pública. HTTP 200 com verificação de navegador é inconclusivo para o aplicativo |
+| `Vigie https://example.org a cada 30 minutos` | Registra um monitor persistente de estado HTTP e texto visível, com intervalo entre 5 e 1.440 minutos |
+| `Rotinas` e `parar monitor 1` | Lista horário, última resposta e IDs dos monitores ativos, ou desativa um deles |
+| `Resumo do dia` e `resumo diário às 07:15` | Mostra ou agenda o resumo de compromissos, lembretes do dia e tarefas abertas |
+| `Parar resumo diário` | Desativa o resumo na base compartilhada |
+| `Agende amanhã às 15:30 visita` ou `agende 25/12/2030 às 14:00 visita` | Agenda local, com avisos na véspera e na hora. Se já faltarem menos de 24 horas e for amanhã, o primeiro aviso é imediato |
+| `Agenda amanhã` e `agenda hoje` | Consulta compromissos locais e, se autorizado, Google Agenda |
+| `Envie formulário https://example.org/contato \| tema=Teste&texto=Bom+dia` | Exemplo de sintaxe. Use um endpoint real seu que aceite POST de formulário. Toda escrita externa pede aprovação |
+
+A cada 30 segundos o processo verifica o que venceu. O padrão de `HULI_MORNING` é `07:00` no fuso configurado. Após reinício, o resumo atrasado chega uma vez no mesmo dia. A preferência salva por comando prevalece sobre o arquivo. O monitor inicial usa `HULI_MEDYNX_URL=https://medynx.site.je/?i=1` a cada 15 minutos. Uma primeira falha, mudança ou recuperação cria aviso na HULI. O monitor guarda o estado e uma impressão do texto. Em páginas que exigem navegador, prefira apontar para um endpoint público de saúde que retorne só o estado do serviço. Para desligar o monitor inicial, deixe o endereço vazio no `.env`. Avisos ficam no banco até a consulta e dispensa pelo painel ou terminal.
+
+**Privacidade das consultas.** Em modo Local, comandos explícitos de busca enviam os termos ao DuckDuckGo ou, se preencher `HULI_BRAVE_KEY`, à API Brave. O clima envia a cidade à Open-Meteo. Use dados públicos. Sites recebem a consulta HTTPS e podem limitar robôs, exigir navegador ou mudar seu formato. O modo Privado bloqueia consultas externas daquele pedido. Rotinas já agendadas continuam independentes. Para desligar os conectores de internet, monitores e contas use `HULI_INTERNET=false`. Para uso totalmente offline, mantenha também `HULI_OPENAI_ENABLED=false` e um motor local. Fontes [Open-Meteo](https://open-meteo.com/en/docs) e [Brave](https://api-dashboard.search.brave.com/documentation/services/web-search).
+
+### Google Agenda e Gmail
+
+1. No Google Cloud, habilite as APIs desejadas e configure a tela de consentimento e o usuário de teste. Crie um cliente OAuth para computador e salve o JSON fora do projeto.
+2. No notebook, com o navegador disponível, rode os comandos abaixo. Use somente `--gmail` ou `--agenda` para autorizar uma integração. Para as duas, autorize ambas na mesma execução.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-google.txt
+.\.venv\Scripts\python.exe conectar_google.py "C:\privado\cliente.json" --agenda --gmail
+```
+
+3. Confirme as permissões no navegador. Defina `HULI_GOOGLE_FILE=data/google-token.json` no `.env` e reinicie. No servidor sem tela, transfira o arquivo por canal privado para `/var/lib/huli/google-token.json`, com proprietário `huli` e permissão 600, e configure esse caminho absoluto. Para desconectar, remova o caminho, apague o arquivo e revogue a autorização na conta Google.
+
+Experimente `agenda Google`, `agende no Google amanhã às 15:30 reunião`, `resumir e-mails`, `rascunhe e-mail para pessoa@example.org | Reunião | Podemos conversar amanhã?`. Para entregar um texto revisado use `envie e-mail para pessoa@example.org | Assunto | Corpo`. Cada escrita abre uma prévia de uso único válida por dez minutos. O agendamento Google cria um evento de uma hora com aviso 24 h antes. O resumo usa os trechos das cinco últimas mensagens da caixa de entrada. O Ollama produz o resumo local sem ferramentas e sem reaproveitar o histórico. Com o motor de regras ou indisponibilidade do modelo, a HULI mostra os trechos.
+
+Referências [OAuth para computador](https://developers.google.com/identity/protocols/oauth2/native-app), [eventos](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert) e [permissões Gmail](https://developers.google.com/workspace/gmail/api/auth/scopes).
+
+### WhatsApp Business • API oficial da Meta
+
+Cadastre seu aplicativo e número na [plataforma da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/). Preencha `HULI_WA_PHONE_ID` com o ID do telefone, `HULI_WA_TOKEN` com um token autorizado para mensagens e `HULI_WA_VERSION` com a versão Graph ativa da conta. Reinicie. O comando `envie WhatsApp para +5511999999999 | Confirmo o horário` prepara uma mensagem de texto para o número internacional. Confira o destinatário e o conteúdo antes de aprovar. Use dentro da janela de atendimento permitida pela Meta. O envio de modelos pré-aprovados para iniciar conversas fica para outra fase. Aceitação da API ainda depende da entrega ao destinatário. Tarifas do provedor são independentes do orçamento da OpenAI.
+
+Para receber textos, preencha também `HULI_WA_APP_SECRET` e `HULI_WA_VERIFY_TOKEN`, escolhendo um token de verificação próprio. Habilite a assinatura de `messages` na Meta. O endereço de retorno precisa de HTTPS público acessível pela Meta. Encaminhe exclusivamente o caminho exato `/webhooks/whatsapp` (GET de verificação e POST assinado) pelo seu proxy. Mantenha o painel e `/api/` privados na VPN. O Tailscale Serve privado atende seus dispositivos. A integração de saída funciona sem webhook.
+
+`Resumir WhatsApp` usa os dez últimos textos recebidos desde a conexão. A caixa local mantém até cem mensagens, ignora reentregas recentes pelo ID e trata o conteúdo como dados. `Apagar mensagens WhatsApp` limpa essa caixa local. `Ajuda contas` mostra a sintaxe. Guarde o `.env`, a autorização Google, os áudios e os backups em armazenamento privado.
 
 ## 4. Quando os créditos entram em cena
 
@@ -233,13 +302,30 @@ HULI_FFMPEG_BIN=/usr/bin/ffmpeg
 HULI_ESPEAK_BIN=/usr/bin/espeak-ng
 ```
 
-**Troca futura.** O contrato `Voice` em `huli/voice.py` oferece `listen(bytes) -> str`, `speak(str) -> bytes` em WAV e duas propriedades de disponibilidade. Crie outro adaptador no mesmo módulo e selecione-o no lugar de `LocalVoice` na fábrica da API ou injete-o com `create_app(cfg, voice=adaptador)`. Mantenha `HULI_VOICE=server` para os clientes receberem o mesmo WAV. Um adaptador futuro pode delegar a transcrição ao atual e escolher o perfil de síntese por configuração. Para vozes de pessoas, obtenha autorização individual e guarde amostras e modelos fora do repositório.
+**Piper em português brasileiro.** A instalação via atualizador baixa a voz `pt_BR-faber-medium`. Para configurar manualmente no Windows, na raiz da instalação, execute estes comandos.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-voz.txt
+.\.venv\Scripts\python.exe -m piper.download_voices --download-dir data/vozes pt_BR-faber-medium
+```
+
+Use `HULI_PIPER_MODEL=data/vozes/pt_BR-faber-medium.onnx`. Mantenha o `.onnx.json` ao lado. No Ubuntu, use `sudo /opt/huli/.venv/bin/python -m pip install -r /opt/huli/requirements-voz.txt` e `sudo -u huli /opt/huli/.venv/bin/python -m piper.download_voices --download-dir /var/lib/huli/vozes pt_BR-faber-medium`. Aponte para o arquivo absoluto. Reinicie. Com `HULI_VOICE=browser`, a entrada pode usar ditado local e a saída prefere o Piper configurado. Para economizar memória, deixe os campos do Piper e XTTS vazios. Consulte o [Piper](https://github.com/OHF-Voice/piper1-gpl) e a [ficha da voz](https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium).
+
+**Voz personalizada local.** A integração XTTS usa mais RAM e pode demorar na CPU. Para cada pessoa que autorizar, guarde uma amostra WAV limpa em pasta privada fora da área de trabalho, com nomes separados. O perfil ativo é o caminho da amostra. Revise a licença e obtenha o [XTTS v2](https://huggingface.co/coqui/XTTS-v2) antes de usar. Armazene no mesmo diretório privado `config.json`, `model.pth`, `vocab.json` e `speakers_xtts.pth`. Em um ambiente Python 3.12 separado, instale a distribuição de CPU do PyTorch e as dependências.
+
+```powershell
+py -3.12 -m venv .voz-xtts
+.\.voz-xtts\Scripts\python.exe -m pip install torch==2.7.1 torchaudio==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+.\.voz-xtts\Scripts\python.exe -m pip install -r requirements-xtts.txt
+```
+
+Defina `HULI_XTTS_PYTHON` com o caminho absoluto desse Python, `HULI_XTTS_MODEL` com o diretório do modelo, `HULI_VOICE_SAMPLE` com o WAV escolhido e `HULI_VOICE_CONSENT=true` apenas com autorização dessa pessoa. Reinicie a HULI. Para mudar de pessoa, redefina o consentimento e selecione o outro arquivo autorizado. Para voltar ao Piper, limpe a amostra, redefina o consentimento para `false` e reinicie. Remova gravações caso o consentimento seja retirado. A síntese acontece em processo local a cada trecho, com limite de 90 segundos. Consulte a [documentação do XTTS](https://coqui-tts.readthedocs.io/en/latest/models/xtts.html).
 
 Referências — [Web Speech API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API), [captura de áudio](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia), [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [eSpeak NG](https://github.com/espeak-ng/espeak-ng), [FFmpeg](https://ffmpeg.org/download.html).
 
 ## 6. API em uma página
 
-O HTML e seus arquivos estáticos são públicos. Todas as rotas de dados, inclusive saúde, exigem `Authorization: Bearer TOKEN`. JSON usa `Content-Type: application/json`. Os clientes devem enviar o tamanho do corpo. O servidor aceita até 128.000 bytes no JSON e 6.000.000 bytes no áudio, convertido até 45 segundos. Arquivos temporários são removidos ao concluir o processamento.
+O HTML e seus arquivos estáticos são públicos. Todas as rotas de `/api/`, inclusive saúde, exigem `Authorization: Bearer TOKEN`. JSON usa `Content-Type: application/json`. Os clientes devem enviar o tamanho do corpo. O servidor aceita até 128.000 bytes no JSON e 6.000.000 bytes no áudio, convertido até 45 segundos. Arquivos temporários são removidos ao concluir o processamento.
 
 | Método e rota | Corpo ou parâmetro | Retorno |
 | --- | --- | --- |
@@ -293,6 +379,16 @@ Use, por exemplo, Ubuntu Server 24.04 LTS com Python 3.12. Faça uma instalaçã
 
 ### Aplicação e serviço
 
+**Instalação guiada por script em Ubuntu Server 24.04 LTS.** Em uma cópia nova extraída do GitHub, instale os pré-requisitos abaixo e execute o instalador. Ele prepara a conta do serviço, os diretórios de dados, um ambiente Python e a inicialização automática. A seção de Ollama e a seção 9 completam o modelo e o acesso remoto. Para importar a memória, pare a HULI, instale o backup da base conforme indicado abaixo e inicie o serviço novamente.
+
+```bash
+sudo apt update
+sudo apt install -y python3 python3-venv rsync ca-certificates curl zstd
+sudo bash deploy/instalar-ubuntu.sh
+```
+
+**Instalação manual alternativa**
+
 Copie o ZIP pelo seu meio privado de transferência para a pasta pessoal do usuário administrativo no servidor. Pelo terminal local ou SSH, execute uma vez os passos abaixo. A conta de serviço tem acesso de leitura ao código e grava em `/var/lib/huli`.
 
 ```bash
@@ -302,8 +398,8 @@ sudo useradd --system --user-group --home-dir /var/lib/huli --shell /usr/sbin/no
 sudo install -d -o huli -g huli -m 700 /var/lib/huli
 sudo install -d -m 755 /opt/huli
 cd ~
-unzip huli-estudo-v1.zip
-sudo rsync -a --chown=root:root --exclude=.env --exclude=.venv --exclude=data huli-estudo-v1/ /opt/huli/
+unzip huli6.0-main.zip
+sudo rsync -a --chown=root:root --exclude=.env --exclude=.venv --exclude=data huli6.0-main/ /opt/huli/
 cd /opt/huli
 sudo python3 -m venv .venv
 sudo .venv/bin/python -m pip install -r requirements.txt
@@ -313,7 +409,7 @@ sudo chmod 640 .env
 sudoedit /opt/huli/.env
 ```
 
-Ajuste `HULI_DB=/var/lib/huli/huli.sqlite3`. Mantenha `HULI_HOST=127.0.0.1` e `HULI_PORT=8000`. O serviço usa esses caminhos. Para mudar a pasta de dados, atualize também `ReadWritePaths` nas unidades. A configuração pode ser diferente da usada no notebook. O código é o mesmo.
+Ajuste `HULI_WORKSPACE=/var/lib/huli/area_de_trabalho` e `HULI_DB=/var/lib/huli/huli.sqlite3`. Mantenha `HULI_HOST=127.0.0.1` e `HULI_PORT=8000`. O serviço usa esses caminhos. Para mudar a pasta de dados, atualize também `ReadWritePaths` nas unidades. A configuração pode ser diferente da usada no notebook. O código é o mesmo.
 
 **Trazer seus dados do notebook.** Se quiser o banco antigo deste projeto, no Windows rode `.\.venv\Scripts\python.exe backup.py .\exportacao`. Transfira a cópia gerada por meio privado para o servidor. Antes da primeira partida, instale essa cópia com dono `huli:huli`, permissão 600 e nome `/var/lib/huli/huli.sqlite3`. Use o comando abaixo após substituir o caminho de exemplo pelo nome que recebeu. Em um servidor que já tenha dados, siga a restauração da seção 8.
 
@@ -443,7 +539,7 @@ Referências — [SQLite em Python](https://docs.python.org/3/library/sqlite3.ht
 
 ## 9. Celular e notebook em casa e na rua
 
-Recomendação para a v1 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
+Recomendação para a HULI 6.1 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
 
 1. Instale o [Tailscale no Ubuntu](https://tailscale.com/docs/install/linux) e abra a URL de autenticação exibida por `tailscale up`. No celular e no notebook, instale o aplicativo e entre na mesma rede privada.
 2. No painel do Tailscale, habilite DNS da rede e certificados HTTPS se solicitado. Restrinja o acesso à máquina e à porta HTTPS aos seus dispositivos ou à sua identidade.
@@ -503,7 +599,7 @@ No Ubuntu, em uma cópia de desenvolvimento, use `.venv/bin/python -m pip instal
 | Fase | O que estudar e construir | Evidência de conclusão |
 | --- | --- | --- |
 | 1. Conversa local | Meça tempo até a primeira resposta, RAM, qualidade em português e erro de transcrição. Compare 4B, 8B e 14B com as mesmas perguntas. | Escolha documentada com tempos do seu hardware e revisão de dez respostas. |
-| 2. Voz personalizada | Estude áudio PCM, síntese local, licenças e autorização de cada participante. Implemente perfis separados com escolha explícita e exclusão das amostras. | Trocar o adaptador altera o WAV e mantém o contrato dos clientes. |
+| 2. Voz personalizada | Estude áudio PCM, síntese local, licenças e autorização de cada participante. Avalie os perfis do XTTS e a latência de cada voz, registre a autorização individual e teste a remoção da amostra. | Trocar o adaptador altera o WAV e mantém o contrato dos clientes. |
 | 3. Visão | Estude captura pontual, resolução, descarte de imagens e modelos multimodais locais. Comece por objetos sobre uma mesa. | Uma foto autorizada é descrita e descartada após o pedido. |
 | 4. Casa conectada | Estude MQTT ou Home Assistant, lista de dispositivos, autorização por ação, confirmação e repetição segura. Comece por um sensor e uma lâmpada. | A ação muda um único dispositivo autorizado e deixa registro sem segredos. |
 | 5. Modelo e memória | Estude busca textual FTS5, avaliação de relevância, resumo local e quantização. Compare precisão e memória antes de adicionar vetores. | Perguntas antigas encontram os fatos corretos em um conjunto de testes conhecido. |

@@ -1,4 +1,4 @@
-# Como estudar a HULI v1
+# Como estudar a HULI 6.1
 
 Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para criar o banco de treino, defina `HULI_DB=data/estudo.sqlite3` e reinicie. Abra o servidor em uma janela e o terminal em outra. A cada etapa, faça uma mudança pequena, execute os testes e observe o que realmente mudou.
 
@@ -95,3 +95,17 @@ Use uma frase curta e conhecida, como “HULI, que horas são?”. Primeiro vali
 ## Projeto de conclusão
 
 Construa uma ferramenta de controle de manutenção. Comece com “abrir OS: revisar luz da garagem”, “listar OS” e “encerrar OS 7”. Use os IDs do banco, registre a nova ferramenta no roteador e cubra criação, consulta, encerramento e repetição. Valide no terminal, confira no celular, reinicie o servidor e abra uma cópia de segurança. O objetivo é acompanhar o registro por toda a arquitetura sem alterar o motor de linguagem.
+
+## Laboratório 6.1
+
+| Módulo | Ligação com a HULI | Exercício |
+| --- | --- | --- |
+| `atualizar_windows.py` e `ATUALIZAR_HULI.bat` | Aplicam a cópia do GitHub e preservam os dados locais. | Acompanhe o teste de reversão de uma falha de cópia. |
+| `huli/connections.py` | Recebe comandos diretos antes do modelo e reutiliza a fila de aprovação das mãos. | Recuse um formulário e confirme que nenhum POST saiu. |
+| `huli/internet.py` | Busca páginas HTTPS, extrai texto e consulta previsão. | Compare o HTML recebido com o texto visível em uma página com JavaScript. |
+| `huli/routines.py` | Trabalha em uma thread do servidor e guarda avisos na mesma base da agenda. | Simule o relógio e uma interrupção do site, verificando que um aviso aparece uma única vez. |
+| `conectar_google.py` e `huli/accounts.py` | Consentimento OAuth no notebook, consultas e ações nos provedores. | Teste somente agenda primeiro. Confira os campos da prévia de criação. |
+| `huli/whatsapp.py` | Valida o webhook e registra textos por ID antes do resumo local. | Reenvie uma notificação simulada e confira a deduplicação. |
+| `huli/voice.py` e `huli/xtts_local.py` | O Piper e o XTTS devolvem o mesmo tipo de WAV ao cliente. | Meça memória, latência e qualidade de cada opção. |
+| `deploy/instalar-ubuntu.sh` | Instala o código e registra a unidade systemd. | Confirme o diretório gravável da conta de serviço e o acesso privado pelo celular. |
+| `tests/test_upgrade.py` e `tests/test_connections.py` | Exercitam migração, integrações, aprovação e privacidade. | Substitua as respostas simuladas por novas amostras públicas de teste. |

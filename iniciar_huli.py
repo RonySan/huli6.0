@@ -1,4 +1,4 @@
-"""Inicializador complementar para a HULI Estudo, usando apenas a biblioteca padrão."""
+"""Inicializador complementar para a HULI 6.1, usando apenas a biblioteca padrão."""
 import os
 import subprocess
 import sys
@@ -18,7 +18,7 @@ def find_project(base=BASE, here=HERE):
         if all((folder / name).is_file() for name in files):
             return folder
     raise RuntimeError(
-        "Não encontrei a HULI Estudo. Coloque os dois arquivos deste ZIP "
+        "Não encontrei a HULI 6.1. Coloque os dois arquivos deste ZIP "
         "na mesma pasta que servidor.py e execute novamente."
     )
 

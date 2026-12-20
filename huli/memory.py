@@ -49,6 +49,12 @@ class Memory:
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
+            # Migração in situ, inclusive para uma base copiada do notebook.
+            db.execute("BEGIN IMMEDIATE")
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(memory)")}
+            for field in ("question", "answer"):
+                if field not in columns:
+                    db.execute(f"ALTER TABLE memory ADD COLUMN {field} TEXT")
 
     @contextmanager
     def connect(self):
@@ -68,17 +74,26 @@ class Memory:
                 (kind, text, datetime.now(UTC).isoformat()),
             ).lastrowid
 
+    def exchange(self, question, name, answer):
+        # A representação legível continua compatível com a tela de memórias.
+        display = f"Usuário: {question}\n{name}: {answer}"
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO memory(kind,text,created,question,answer) VALUES ('conversa',?,?,?,?)",
+                (display, datetime.now(UTC).isoformat(), question, answer),
+            )
+
     def list(self, limit=50, before=None):
         with self.connect() as db:
             rows = db.execute(
-                "SELECT * FROM memory WHERE (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
+                "SELECT id,kind,text,created FROM memory WHERE (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
                 (before, before, limit),
             )
             return [dict(row) for row in rows]
 
     def correct(self, ident, text):
         with self.connect() as db:
-            return bool(db.execute("UPDATE memory SET text=? WHERE id=?", (text, ident)).rowcount)
+            return bool(db.execute("UPDATE memory SET text=?,question=NULL,answer=NULL WHERE id=?", (text, ident)).rowcount)
 
     def delete(self, ident=None):
         with self.connect() as db:
@@ -94,15 +109,25 @@ class Memory:
         """
         with self.connect() as db:
             rows = db.execute(
-                "SELECT text FROM memory WHERE kind='conversa' ORDER BY id DESC LIMIT ?",
+                "SELECT text,question,answer FROM memory WHERE kind='conversa' ORDER BY id DESC LIMIT ?",
                 (exchanges,),
             ).fetchall()
         messages = []
         for row in reversed(rows):
-            match = re.fullmatch(r"Usuário: (.*)\n[^:\n]{1,40}: (.*)", row["text"], re.DOTALL)
-            if match:
-                messages.append({"role": "user", "content": match[1][:1000]})
-                messages.append({"role": "assistant", "content": match[2][:1000]})
+            question, answer = row["question"], row["answer"]
+            if question is None:
+                # Importação de textos antigos ou editados. Priorize o rótulo conhecido.
+                text = row["text"]
+                if not text.startswith("Usuário: "):
+                    continue
+                question, separator, answer = text.removeprefix("Usuário: ").partition("\nHULI: ")
+                if not separator:
+                    match = re.fullmatch(r"Usuário: (.*?)\n[^:\n]{1,40}: (.*)", text, re.DOTALL)
+                    if not match:
+                        continue
+                    question, answer = match.groups()
+            messages.append({"role": "user", "content": question[:1000]})
+            messages.append({"role": "assistant", "content": answer[:1000]})
         return messages
 
     def context(self, query):
