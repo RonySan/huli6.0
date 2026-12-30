@@ -1,10 +1,12 @@
+import {Continuous} from "./continuous.js";
+import {central} from "./central.js";
 import {Voice} from "./voice.js";
 
 const $ = id => document.getElementById(id);
 const status = text => $("status").textContent = text;
 let token = "", info, voice, busy = false, listening = false, before = null;
 let knownAlerts = new Set();
-let handOpen = false;
+let handOpen = false, continuous, loadCentral;
 
 for (const wave of document.querySelectorAll(".wave")) {
   for (let i = 0; i < 9; i++) wave.append(document.createElement("i"));
@@ -54,6 +56,20 @@ $("access").onsubmit = async event => {
       $("scope").disabled = active;
       $("send").disabled = active || busy;
     });
+    for (const profile of info.profiles) $("profile").add(new Option(profile, profile));
+    $("profile").hidden = !info.profiles.length;
+    $("profile").onchange = () => {
+      voice.stop();
+      voice.profile = $("profile").value;
+    };
+    continuous = new Continuous(info, api, status, text => send(text, false, true), (on, once) => {
+      $("continuous").setAttribute("aria-pressed", String(on));
+      $("continuous").textContent = on ? "Desligar microfone" : "Ativar escuta contínua";
+      $("mic").disabled = busy || (on && !once);
+      $("mic").setAttribute("aria-pressed", String(on && once));
+      $("scope").disabled = on;
+    });
+    loadCentral = central(info, api, status, send);
     poll();
     setInterval(poll, 15000);
   } catch (error) {
@@ -63,6 +79,7 @@ $("access").onsubmit = async event => {
 };
 $("logout").onclick = () => {
   token = "";
+  continuous?.stop();
   voice.stop();
   location.reload();
 };
@@ -75,7 +92,10 @@ function message(text, source) {
     item.append(element("small", info.name + " · " + source));
     item.append(element("div", text));
     const play = element("button", "Ouvir");
-    play.onclick = () => voice.speak(text);
+    play.onclick = () => {
+      if (continuous.active) continuous.stop();
+      voice.speak(text);
+    };
     item.append(play);
   } else {
     item.className = "mine";
@@ -117,7 +137,8 @@ async function handReview(proposal) {
 }
 
 async function send(payload, audio = false, dictated = false) {
-  if (busy || !payload) return;
+  if (busy || handOpen || !payload) return;
+  if (!dictated && continuous.active) continuous.stop();
   busy = true;
   voice.stop();
   $("mic").disabled = $("send").disabled = true;
@@ -137,20 +158,23 @@ async function send(payload, audio = false, dictated = false) {
     while (result.hand_proposal) result = await handReview(result.hand_proposal);
     message(result.text, result.source);
     status("");
-    if ($("read").checked) voice.speak(result.text);
+    if ($("read").checked) {
+      const playback = voice.speak(result.text);
+      if (continuous.active) await playback;
+    }
     poll();
   } catch (error) {
     status(error.message);
   } finally {
     busy = false;
-    $("mic").disabled = false;
+    $("mic").disabled = continuous.active;
     $("send").disabled = listening;
   }
 }
 
 $("composer").onsubmit = event => {
   event.preventDefault();
-  if (busy || listening) return;
+  if (busy || listening || handOpen) return;
   const text = $("input").value.trim();
   if (!text) return;
   $("input").value = "";
@@ -167,16 +191,42 @@ $("input").onkeydown = event => {
     $("composer").requestSubmit();
   }
 };
-$("mic").onclick = () => voice.listen(text => send(text, false, true), blob => send(blob, true));
+$("mic").onclick = () => {
+  if (continuous.active) return continuous.stop();
+  if (info.continuous && !info.listen) {
+    voice.stop();
+    return continuous.start(true);
+  }
+  voice.listen(text => send(text, false, true), blob => send(blob, true));
+};
+$("continuous").onclick = () => {
+  if (continuous.active) {
+    continuous.stop();
+    voice.stop();
+    return;
+  }
+  if (busy || listening || handOpen) return;
+  if (!info.continuous) {
+    status("Instale a escuta no servidor conforme o README e reinicie a HULI.");
+    return;
+  }
+  if (!confirm("Enquanto a escuta estiver ativa, trechos de fala irão ao seu servidor privado para reconhecer o nome. Após o chamado, a conversa fica aberta por 30 segundos. Ativar?")) return;
+  voice.stop();
+  continuous.start();
+};
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && continuous?.active) continuous.stop();
+});
+window.addEventListener("pagehide", () => continuous?.stop());
 for (const button of document.querySelectorAll(".suggestions button")) {
   button.onclick = () => send(button.textContent);
 }
 
 async function poll() {
   try {
-    if (!busy && !handOpen) {
+    if (!busy && !handOpen && !continuous.active) {
       const pending = await api("hands/pending");
-      if (pending.length && !busy && !handOpen) {
+      if (pending.length && !busy && !handOpen && !continuous.active) {
         let result = await handReview(pending[0]);
         while (result.hand_proposal) result = await handReview(result.hand_proposal);
         message(result.text, result.source);
@@ -202,7 +252,7 @@ async function poll() {
       $("alerts").append(bar);
     }
     const fresh = rows.filter(row => !knownAlerts.has(row.id));
-    if (fresh.length && $("read").checked && !listening && !busy) {
+    if (fresh.length && $("read").checked && !listening && !busy && !continuous.active) {
       voice.speak("Aviso. " + fresh.map(row => row.text).join(". "));
     }
     knownAlerts = current;
@@ -265,9 +315,12 @@ for (const button of document.querySelectorAll("nav button")) {
     document.querySelector("nav [aria-current]").removeAttribute("aria-current");
     button.setAttribute("aria-current", "page");
     const tab = button.dataset.tab;
+    if (continuous.active) continuous.stop();
+    voice.stop();
     for (const page of document.querySelectorAll(".page")) page.hidden = page.id !== tab;
     status("");
     try {
+      if (tab === "central") await loadCentral();
       if (tab === "memories") await memories();
       if (tab === "usage") await usage();
     } catch (error) { status(error.message); }

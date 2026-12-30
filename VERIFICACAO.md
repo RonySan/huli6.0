@@ -1,6 +1,20 @@
-# Autoverificação da HULI 6.1
+# Autoverificação da HULI 6.2
 
 Esta matriz liga os requisitos ao código entregue. Os testes foram executados em Linux com Python 3.12. O objetivo é distinguir o comportamento observado das partes que ainda dependem dos seus aparelhos e das suas contas.
+
+## Testes da HULI 6.2
+
+A suíte passou em Linux com Python 3.12 e avisos tratados como erros. Foram 92 testes, incluindo 15 novos casos. A suíte pode pular casos dependentes de FFmpeg ou da criação de links simbólicos no Windows.
+
+| Recurso | Como foi verificado |
+| --- | --- |
+| Escuta e continuidade | Chromium recebeu áudio sintético como microfone. O painel ignorou a frase anterior ao chamado, respondeu “Huli, que horas são?”, aceitou a continuação e desligou. Transcrição real com CPU e modelo multilíngue local. A qualidade com o microfone físico depende do ruído e da pronúncia. |
+| Memória | Seleção por projeto, tarefa e compromisso, correção, exclusão e reabertura da base. |
+| Alertas | API da Meta simulada, sem envio real. Recusa, revogação, mudança de destinatário, agrupamento e ausência de repetição após falha. |
+| Monitoramento | Cenários simulados de sucesso, falha e texto ausente. Formulário, pausa e recusa de ação no navegador. O OSSisten depende do endereço de destino. |
+| Windows | Catálogo e abertura de programas simulados. Movimentação, colisão e reversão de arquivos executadas em pastas temporárias. Dependências resolvidas em simulação de instalação para Windows x64 e Python 3.12. |
+| Ubuntu | Verificação sintática dos scripts de instalação. Servidor físico, montagem dos discos, autenticação da VPN e acesso pelo celular dependem do equipamento. |
+| Voz personalizada | Cadastro condicionado a consentimento. Testes com perfil simulado, recusa de amostra alterada e perfil desconhecido. As vozes reais exigem gravações e o modelo autorizado. |
 
 ## Arquitetura e entrega
 

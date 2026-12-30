@@ -25,6 +25,7 @@
       <strong id="brand">HULI</strong>
       <nav aria-label="Seções">
         <button data-tab="chat" aria-current="page">Conversa</button>
+        <button data-tab="central">Central</button>
         <button data-tab="memories">Memória</button>
         <button data-tab="usage">Consumo</button>
       </nav>
@@ -41,15 +42,19 @@
             <button>Minhas tarefas</button>
             <button>Que horas são?</button>
             <button>Ajuda</button>
-            <button>Liste os arquivos</button>
+            <button>Meus projetos</button>
             <button>Rotinas</button>
             <button>Resumo do dia</button>
             <button>MEDYNX está no ar?</button>
-            <button>Ajuda contas</button>
+            <button>Listar programas</button>
           </div>
         </div>
       </div>
       <form id="composer">
+        <div class="voice-tools">
+          <button type="button" id="continuous" aria-pressed="false">Ativar escuta contínua</button>
+          <select id="profile" aria-label="Voz da resposta" hidden><option value="">Voz padrão</option></select>
+        </div>
         <div class="options">
           <select id="scope" aria-label="Privacidade">
             <option value="local">Local · com histórico</option>
@@ -69,9 +74,19 @@
         </div>
       </form>
     </section>
+    <section id="central" class="page pane" hidden>
+      <div class="heading"><h1>Central</h1><button id="refresh">Atualizar</button></div>
+      <p id="voiceState"></p>
+      <div id="systems"></div>
+      <section class="system">
+        <h2>WhatsApp Business</h2>
+        <p id="waState"></p>
+        <button id="waAction"></button>
+      </section>
+    </section>
     <section id="memories" class="page pane" hidden>
       <h1>Memória</h1>
-      <p>Fatos, preferências e conversas dos seus dispositivos.</p>
+      <p>Projetos, fatos, preferências e conversas dos seus dispositivos.</p>
       <div id="entries"></div>
       <button id="more" hidden>Ver anteriores</button>
     </section>

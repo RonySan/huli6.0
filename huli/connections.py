@@ -18,6 +18,8 @@ HELP = """Internet · tempo em São Paulo • pesquise café • preço de café
 Leia a página https://example.org • compare https://example.org e https://example.com
 Vigie https://example.org a cada 30 minutos • rotinas • parar monitor 1
 Agenda · agende amanhã às 15:30 visita • agenda amanhã • resumo do dia • resumo diário às 07:00
+Computador · listar programas • abra o VS Code • organize os arquivos • mova teste.txt para Pasta/teste.txt
+Sistemas · status OSSisten • status MEDYNX • ativar alertas WhatsApp • desativar alertas WhatsApp
 Contas · agenda Google • resumir e-mails • resumir WhatsApp • ajuda contas"""
 ACCOUNT_HELP = """Agende no Google amanhã às 15:30 visita
 Rascunhe e-mail para pessoa@example.org | Assunto | Texto
@@ -80,6 +82,11 @@ class Connections:
 
         approve = self.bot.hands.external
         jobs = self.jobs
+        if match(r"(?:ativar|ative) alertas (?:no |pelo )?whatsapp[.!]?"):
+            external()
+            return jobs.alerts.propose(self.bot.hands)
+        if match(r"(?:desativar|desative|parar) alertas (?:no |pelo )?whatsapp[.!]?"):
+            return jobs.alerts.disable()
         if match(r"ajuda contas"):
             return ACCOUNT_HELP
         if match(r"rotinas|monitores|listar rotinas"):
@@ -174,10 +181,13 @@ class Connections:
             external()
             return jobs.watch(self.address(m[1]), int(m[2] or 15))
         if m := match(
-            r"(?:o )?(\S+) est[aá] no ar\??|(?:status|verifique) (?:do )?(medynx|https://\S+)"
+            r"(?:o )?(\S+) est[aá] no ar\??|(?:status|verifique) (?:do )?(medynx|ossisten|https://\S+)"
         ):
             external()
-            url = self.address(m[1] or m[2])
+            target = m[1] or m[2]
+            if target.lower() in {"medynx", "ossisten"}:
+                return jobs.check_named(target, now)
+            url = self.address(target)
             return f"{url}\n{internet.inspect(url)[0]}"
         if m := match(r"(?:leia|ler|abra) (?:(?:a )?(?:p[aá]gina|site) )?(https://\S+)"):
             external()
@@ -207,6 +217,6 @@ class Connections:
         return None
 
     def address(self, value):
-        url = self.cfg.medynx if value.lower() == "medynx" else value
+        url = self.jobs.address(value) if value.lower() in {"medynx", "ossisten"} else value
         internet.validate(url)
         return url

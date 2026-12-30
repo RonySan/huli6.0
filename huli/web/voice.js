@@ -6,11 +6,13 @@ export class Voice {
     this.status = status;
     this.listening = listening;
     this.generation = 0;
+    this.profile = "";
     window.speechSynthesis?.getVoices();
   }
 
   stop() {
     this.generation++;
+    this.finishReading?.();
     window.speechSynthesis?.cancel();
     if (this.audio) {
       this.audio.pause();
@@ -25,25 +27,32 @@ export class Voice {
     const synth = window.speechSynthesis;
     const local = synth?.getVoices().find(v => v.localService && /^pt[-_]BR/i.test(v.lang));
     const chunks = text.match(/[\s\S]{1,240}(?:\s|$)|[\s\S]{1,240}/g) || [];
-    if (((this.info.voice === "browser" && !this.info.server_tts) || !this.info.speak) && local) {
+    if (!this.profile && ((this.info.voice === "browser" && !this.info.server_tts) || !this.info.speak) && local) {
       for (const chunk of chunks) {
         const line = new SpeechSynthesisUtterance(chunk);
         line.voice = local;
         line.lang = local.lang;
-        line.onerror = () => {
-          if (current === this.generation) this.status("Falha na leitura. Toque em Ouvir.");
-        };
-        synth.speak(line);
+        await new Promise(resolve => {
+          this.finishReading = resolve;
+          line.onend = resolve;
+          line.onerror = () => {
+            if (current === this.generation) this.status("Falha na leitura. Toque em Ouvir.");
+            resolve();
+          };
+          synth.speak(line);
+        });
+        this.finishReading = null;
+        if (current !== this.generation) return;
       }
       return;
     }
-    if (!this.info.speak) {
+    if (!this.info.speak && !this.profile) {
       this.status("Ative uma voz local pt-BR no aparelho ou instale eSpeak NG no servidor.");
       return;
     }
     try {
       for (const chunk of chunks) {
-        const blob = await this.api("speech", {text: chunk}, "POST", true);
+        const blob = await this.api("speech", {text: chunk, profile: this.profile}, "POST", true);
         if (current !== this.generation) return;
         const url = URL.createObjectURL(blob);
         const audio = this.audio = new Audio(url);

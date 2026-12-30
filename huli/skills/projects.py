@@ -1,0 +1,112 @@
+"""Decisões e próximos passos visíveis e editáveis na tela Memória."""
+
+import re
+import unicodedata
+from datetime import UTC, datetime, timedelta
+
+from ..memory import words
+
+NAME = "projetos"
+DESCRIPTION = "Histórico por projeto e compromissos locais"
+EXAMPLE = (
+    "Projeto MEDYNX: testar agenda • resumo do projeto MEDYNX • projetos • próximos compromissos"
+)
+
+
+def records(memory):
+    with memory.connect() as db:
+        return db.execute("""SELECT id,substr(text,1,600) AS text,created FROM memory WHERE kind='projeto'
+                             ORDER BY id DESC LIMIT 1000""").fetchall()
+
+
+def run(text, memory, now):
+    if m := re.fullmatch(
+        r"(?:projeto|registre no projeto) ([^:\n]{1,60}):\s*(.+)", text, re.I | re.S
+    ):
+        title, detail = m[1].strip(), m[2].strip()
+        if not title or not detail:
+            return "Use projeto NOME: atualização."
+        ident = memory.add("projeto", f"{title}: {detail}")
+        return f"Projeto {title} atualizado. Memória {ident}."
+    if re.fullmatch(r"(?:meus |listar )?projetos[?.]?", text, re.I):
+        names = {}
+        for row in records(memory):
+            key = row["text"].partition(":")[0]
+            names.setdefault(key.casefold(), key)
+        return "\n".join(names.values()) or "Nenhum projeto registrado."
+    if m := re.fullmatch(
+        r"(?:resumo do |ver |como (?:está|esta) (?:o )?)?projeto ([^:\n?]{1,60})[?]?", text, re.I
+    ):
+        title = m[1].strip().rstrip(".")
+        lines = []
+        for row in records(memory):
+            name, _, note = row["text"].partition(":")
+            if title.casefold() == name.casefold():
+                date = datetime.fromisoformat(row["created"]).astimezone(now.tzinfo)
+                lines.append(f"#{row['id']} · {date:%d/%m/%Y} · {note.strip()[:500]}")
+                if len(lines) == 10:
+                    break
+        entries = [
+            r["text"] for r in memory.items("tarefa") if title.casefold() in r["text"].casefold()
+        ]
+        lines.extend("Pendente · " + entry for entry in entries)
+        return f"{title}\n" + "\n".join(lines) if lines else f"Sem registros para {title}."
+    if re.fullmatch(r"(?:(?:meus )?pr[oó]ximos |meus )compromissos[?.]?", text, re.I):
+        rows = upcoming(memory, now, limit=15)
+        return "\n".join(rows) or "Nenhum compromisso local agendado."
+    return None
+
+
+def upcoming(memory, now, limit):
+    with memory.connect() as db:
+        rows = db.execute(
+            """SELECT kind,text,due FROM items
+             WHERE kind IN ('agenda','lembrete') AND done=0 AND due>=?
+             ORDER BY due,id LIMIT ?""",
+            (now.astimezone(UTC).isoformat(), limit),
+        ).fetchall()
+    return [
+        f"{datetime.fromisoformat(r['due']).astimezone(now.tzinfo):%d/%m/%Y %H:%M} · {r['kind']} · {r['text'][:200]}"
+        for r in rows
+    ]
+
+
+def context(memory, query, now):
+    keys = words(query)
+    lines = []
+    if keys & {
+        "agenda",
+        "amanha",
+        "hoje",
+        "horarios",
+        "horario",
+        "semana",
+        "compromisso",
+        "compromissos",
+        "lembretes",
+        "reuniao",
+        "marcado",
+    }:
+        lines.append(f"Agora: {now:%d/%m/%Y %H:%M}. Amanhã: {now + timedelta(days=1):%d/%m/%Y}.")
+        lines.extend(upcoming(memory, now, 8))
+
+    def normalized(value):
+        return "".join(
+            c for c in unicodedata.normalize("NFKD", value.lower()) if not unicodedata.combining(c)
+        )
+
+    searchable = " " + normalized(query) + " "
+    with memory.connect() as db:
+        db.create_function(
+            "mencionado", 1, lambda name: bool(name) and normalized(name) in searchable
+        )
+        rows = db.execute("""SELECT substr(text,1,350) AS text FROM memory
+                 WHERE kind='projeto' AND mencionado(substr(text,1,instr(text,':')-1))
+                 ORDER BY id DESC LIMIT 6""").fetchall()
+    for row in rows:
+        name = row["text"].partition(":")[0]
+        if re.search(r"(?<!\w)" + re.escape(normalized(name)) + r"(?!\w)", searchable):
+            lines.append("Projeto · " + row["text"][:350])
+            if len(lines) >= 12:
+                break
+    return "\n".join(lines)

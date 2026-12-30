@@ -157,6 +157,25 @@ class Accounts:
         return "Rascunho salvo no Gmail." if draft else "E-mail aceito pelo Gmail."
 
     def whatsapp(self, to, body):
+        data = {
+            "messaging_product": "whatsapp",
+            "to": to,
+            "type": "text",
+            "text": {"preview_url": False, "body": body},
+        }
+        return self._send_whatsapp(data)
+
+    def whatsapp_template(self):
+        return self._send_whatsapp(
+            {
+                "messaging_product": "whatsapp",
+                "to": self.cfg.wa_dest,
+                "type": "template",
+                "template": {"name": self.cfg.wa_template, "language": {"code": "pt_BR"}},
+            }
+        )
+
+    def _send_whatsapp(self, data):
         cfg = self.cfg
         if (
             not cfg.wa_token
@@ -165,12 +184,6 @@ class Accounts:
         ):
             raise HandError("Configure o número e as credenciais do WhatsApp Business no servidor.")
         url = f"https://graph.facebook.com/{cfg.wa_version}/{cfg.wa_phone}/messages"
-        data = {
-            "messaging_product": "whatsapp",
-            "to": to,
-            "type": "text",
-            "text": {"preview_url": False, "body": body},
-        }
         if not request(url, cfg.wa_token, data).get("messages"):
             raise HandError("Confira o WhatsApp Business antes de repetir.")
         return "Mensagem aceita pela API do WhatsApp Business. Entrega ainda não confirmada."

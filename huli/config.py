@@ -32,6 +32,11 @@ class Config:
     search_key: str = ""
     medynx: str = ""
     morning: str = ""
+    ossisten: str = ""
+    wa_dest: str = ""
+    wa_template: str = ""
+    speech_dir: str = ""
+    profiles: str = ""
     google_file: str = ""
     wa_token: str = ""
     wa_phone: str = ""
@@ -103,6 +108,13 @@ def load():
         internet=env("HULI_INTERNET", "true").lower() == "true",
         search_key=env("HULI_BRAVE_KEY", ""),
         medynx=env("HULI_MEDYNX_URL", "https://medynx.site.je/?i=1").strip(),
+        ossisten=env("HULI_OSSISTEN_URL", "").strip(),
+        wa_dest=env("HULI_WA_DESTINO", "").strip().lstrip("+"),
+        wa_template=env("HULI_WA_MODELO", "").strip(),
+        speech_dir=env("HULI_ESCUTA", str(Path(env("HULI_DATA_DIR", "data")) / "whisper-base")),
+        profiles=env(
+            "HULI_PERFIS_VOZ", str(Path(env("HULI_DATA_DIR", "data")) / "vozes/perfis.json")
+        ),
         morning=env("HULI_MORNING", "07:00").strip(),
         google_file=env("HULI_GOOGLE_FILE", ""),
         wa_token=env("HULI_WA_TOKEN", ""),

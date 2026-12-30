@@ -7,9 +7,9 @@ escrita e comando somente com aprovação do dono.
 import re
 
 from .. import hands
-from . import calculator, clock, memories, notes, reminders, tasks
+from . import calculator, clock, memories, notes, projects, reminders, tasks
 
-SKILLS = (clock, reminders, tasks, notes, calculator, memories)
+SKILLS = (clock, reminders, tasks, notes, calculator, memories, projects)
 
 
 def dispatch(text, memory, now):

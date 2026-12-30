@@ -18,6 +18,8 @@ from starlette.concurrency import run_in_threadpool
 
 from . import whatsapp
 from .assistant import Assistant
+from .speech import Listener, profiles
+from .hands import HandError
 from .voice import LocalVoice, Voice, VoiceError
 
 WEB = Path(__file__).parent / "web"
@@ -29,6 +31,18 @@ Ident = Annotated[int, RoutePath(gt=0, le=2**63 - 1)]
 class Body(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: Text
+
+
+class Speech(Body):
+    profile: Annotated[str, StringConstraints(max_length=40)] = ""
+
+
+class Monitor(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: Literal["MEDYNX", "OSSisten"]
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+    expected: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    minutes: int = 15
 
 
 class Message(Body):
@@ -69,6 +83,8 @@ def create_app(cfg, voice: Voice | None = None):
     whatsapp.register(app, cfg, assistant.memory)
     memory = assistant.memory
     voice = voice or LocalVoice(cfg)
+    listener = Listener(cfg, voice)
+    synthesis = threading.BoundedSemaphore(1)
     app.state.assistant = assistant
 
     @app.middleware("http")
@@ -81,7 +97,7 @@ def create_app(cfg, voice: Voice | None = None):
                 return error(401, "Token inválido ou ausente.")
             if request.method in ("POST", "PATCH", "PUT"):
                 size = request.headers.get("content-length", "")
-                limit = 6_000_000 if path == "/api/audio" else 128_000
+                limit = 6_000_000 if path in ("/api/audio", "/api/transcribe") else 128_000
                 if not size.isascii() or not size.isdigit() or len(size) > 10:
                     return error(411, "Informe o tamanho da requisição.")
                 if int(size) > limit:
@@ -95,7 +111,11 @@ def create_app(cfg, voice: Voice | None = None):
             "object-src 'none'; base-uri 'none'; form-action 'self'"
         )
         route = request.scope.get("route")
-        if route and path.startswith("/api/") and path not in ("/api/reminders/due", "/api/hands/pending"):
+        if (
+            route
+            and path.startswith("/api/")
+            and path not in ("/api/reminders/due", "/api/hands/pending")
+        ):
             log.info("http=%s rota=%s status=%s", request.method, route.path, response.status_code)
         return response
 
@@ -125,7 +145,9 @@ def create_app(cfg, voice: Voice | None = None):
             "speak": voice.can_speak,
             "cloud": cfg.cloud_enabled and cfg.engine != "rules",
             "hands": True,
-            "version": "6.1",
+            "version": "6.2",
+            "continuous": listener.ready,
+            "profiles": list(profiles(cfg)),
             "internet": cfg.internet,
             "server_tts": bool(cfg.piper_model or cfg.voice_sample),
         }
@@ -164,6 +186,28 @@ def create_app(cfg, voice: Voice | None = None):
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
 
+    @app.get("/api/central")
+    def central():
+        return jobs.panel()
+
+    @app.put("/api/monitors")
+    def configure_monitor(body: Monitor):
+        try:
+            jobs.configure(body.label, body.url, body.expected, body.minutes)
+            return jobs.panel()
+        except HandError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @app.post("/api/transcribe")
+    async def transcribe(request: Request):
+        if request.headers.get("content-type", "").split(";")[0] != "audio/wav":
+            raise HTTPException(415, "Envie um trecho WAV.")
+        data = await request.body()
+        if len(data) > 1_000_000:
+            raise HTTPException(413, "Trecho acima de 30 segundos.")
+        # Acordar pelo nome é uma decisão do cliente. O áudio nunca aciona uma skill aqui.
+        return {"transcript": await run_in_threadpool(listener.transcribe, data)}
+
     @app.post("/api/audio")
     async def listen(
         request: Request, reply_audio: bool = True, scope: Literal["private", "local"] = "private"
@@ -183,17 +227,32 @@ def create_app(cfg, voice: Voice | None = None):
         data = await request.body()
         if not data or len(data) > 6_000_000:
             raise HTTPException(400, "Áudio vazio ou grande demais.")
-        transcript = await run_in_threadpool(voice.listen, data)
+        wav_input = request.headers.get("content-type", "").split(";")[0] in {
+            "audio/wav",
+            "audio/x-wav",
+        }
+        if wav_input and listener.use_whisper and not voice.can_listen:
+            transcript = await run_in_threadpool(listener.transcribe, data)
+        else:
+            transcript = await run_in_threadpool(voice.listen, data)
         # A voz recebida pelo servidor nunca abre o fluxo de créditos.
         result = await run_in_threadpool(assistant.ask, transcript, scope)
         result["transcript"] = transcript
         return await run_in_threadpool(with_audio, result) if reply_audio else result
 
     @app.post("/api/speech")
-    def speech(body: Body):
+    def speech(body: Speech):
         if len(body.text) > 2000:
             raise HTTPException(413, "Divida a leitura em trechos de até 2.000 caracteres.")
-        return Response(voice.speak(body.text), media_type="audio/wav")
+        chosen = profiles(cfg).get(body.profile) if body.profile else voice
+        if chosen is None:
+            raise HTTPException(409, "Perfil indisponível ou autorização revogada.")
+        if not synthesis.acquire(blocking=False):
+            raise HTTPException(429, "Voz ocupada. Aguarde a leitura atual.")
+        try:
+            return Response(chosen.speak(body.text), media_type="audio/wav")
+        finally:
+            synthesis.release()
 
     @app.get("/api/memories")
     def memories(

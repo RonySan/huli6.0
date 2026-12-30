@@ -100,3 +100,23 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto;p
 
 .alert {white-space:pre-wrap;overflow-wrap:anywhere}
 .alert button {flex-shrink:0}
+
+.voice-tools,.heading {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.voice-tools {margin-bottom:5px}
+#continuous,#refresh,.system button:not(.primary),#profile {border:1px solid var(--line);background:var(--panel)}
+#continuous[aria-pressed=true] {color:var(--mint);border-color:var(--mint);background:#163634}
+.system {padding:20px 0;border-bottom:1px solid var(--line)}
+.system strong {display:block;overflow-wrap:anywhere}
+.system summary {cursor:pointer;color:var(--mint);padding:10px 0}
+.system label {display:block;color:var(--muted);margin:8px 0}
+.system input {display:block;width:100%;background:var(--panel);border:1px solid var(--line);padding:10px;border-radius:10px}
+.system button {margin:10px 6px 0 0}
+.system .ok {color:var(--mint)}
+.system .attention {color:#ffcb88}
+#status {overflow-wrap:anywhere;max-height:5rem;overflow:auto}
+@media(max-width:500px) {
+  nav button {padding:.45rem .46rem;font-size:.8rem}
+  .voice-tools button,#profile {font-size:.8rem;padding:.42rem .65rem}
+  .options {flex-wrap:wrap}
+  #welcome .orb {width:82px;height:82px}
+}

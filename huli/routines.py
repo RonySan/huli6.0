@@ -4,9 +4,11 @@ import hashlib
 import logging
 import re
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 from . import internet
+from .alerts import Alerts
 from .hands import HandError
 
 log = logging.getLogger("huli")
@@ -18,6 +20,10 @@ CREATE TABLE IF NOT EXISTS inbox (
 CREATE TABLE IF NOT EXISTS watches (
     id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT UNIQUE NOT NULL, minutes INTEGER NOT NULL,
     label TEXT NOT NULL, last_status TEXT, fingerprint TEXT, checked TEXT, enabled INTEGER DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS probes (
+    watch INTEGER NOT NULL, checked TEXT NOT NULL, status TEXT NOT NULL, latency INTEGER NOT NULL,
+    passed INTEGER NOT NULL, PRIMARY KEY(watch,checked)
 );
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
@@ -59,19 +65,113 @@ class Routines:
         self.zone = bot.zone
         self.memory = bot.memory
         self.accounts = accounts
+        self.alerts = Alerts(self.memory, accounts)
         self.stop = threading.Event()
         self.lock = threading.Lock()
         with self.memory.connect() as db:
             db.executescript(SCHEMA)
-            db.execute("DELETE FROM watches WHERE label='MEDYNX' AND url<>?", (self.cfg.medynx,))
-            if self.cfg.medynx and self.cfg.internet:
-                internet.validate(self.cfg.medynx)
-                db.execute(
-                    "INSERT OR IGNORE INTO watches(url,minutes,label) VALUES(?,15,'MEDYNX')",
-                    (self.cfg.medynx,),
-                )
+            for name, default in (("MEDYNX", self.cfg.medynx), ("OSSisten", self.cfg.ossisten)):
+                url = setting(db, "url_" + name, default)
+                if url and self.cfg.internet:
+                    internet.validate(url)
+                    self._configure(db, name, url)
         if self.cfg.morning:
             self.check_hour(self.cfg.morning)
+
+    @staticmethod
+    def _configure(db, name, url):
+        existing = db.execute("SELECT id,url FROM watches WHERE label=?", (name,)).fetchone()
+        if existing and existing["url"] == url:
+            return
+        duplicate = db.execute("SELECT label FROM watches WHERE url=?", (url,)).fetchone()
+        if duplicate and duplicate["label"] != "site":
+            raise HandError("Esse endereço já pertence a outro sistema.")
+        if existing:
+            db.execute("DELETE FROM probes WHERE watch=?", (existing["id"],))
+            db.execute("DELETE FROM watches WHERE id=?", (existing["id"],))
+        db.execute(
+            """INSERT INTO watches(url,minutes,label) VALUES(?,15,?)
+            ON CONFLICT(url) DO UPDATE SET label=excluded.label,enabled=1""",
+            (url, name),
+        )
+
+    def configure(self, name, url, expected, minutes):
+        if not self.cfg.internet:
+            raise HandError("Acesso externo desativado em HULI_INTERNET.")
+        internet.validate(url)
+        if name not in {"MEDYNX", "OSSisten"} or not 5 <= minutes <= 1440:
+            raise HandError("Confira o sistema e o intervalo de leitura.")
+        with self.lock, self.memory.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._configure(db, name, url)
+            save(db, "url_" + name, url)
+            if setting(db, "expected_" + name) != expected:
+                db.execute(
+                    "DELETE FROM probes WHERE watch IN (SELECT id FROM watches WHERE label=?)",
+                    (name,),
+                )
+                db.execute(
+                    "UPDATE watches SET last_status=NULL,fingerprint=NULL WHERE label=?", (name,)
+                )
+            save(db, "expected_" + name, expected)
+            db.execute(
+                "UPDATE watches SET minutes=?,enabled=1,checked=NULL WHERE label=?", (minutes, name)
+            )
+
+    def address(self, name):
+        with self.memory.connect() as db:
+            row = db.execute(
+                "SELECT url FROM watches WHERE lower(label)=lower(?)", (name,)
+            ).fetchone()
+        if not row:
+            raise HandError("Cadastre o endereço HTTPS do sistema em Central.")
+        return row["url"]
+
+    def check_named(self, name, now):
+        if not self.cfg.internet:
+            raise HandError("Acesso externo desativado.")
+        with self.lock:
+            url = self.address(name)
+            with self.memory.connect() as db:
+                row = db.execute("SELECT * FROM watches WHERE url=?", (url,)).fetchone()
+            if not row["enabled"]:
+                raise HandError("Monitor pausado. Salve sua configuração em Central para reativar.")
+            return self._check(row, now, force=True)
+
+    def panel(self):
+        since = stamp(datetime.now(UTC) - timedelta(hours=24))
+        systems = []
+        with self.memory.connect() as db:
+            for label in ("MEDYNX", "OSSisten"):
+                row = db.execute("SELECT * FROM watches WHERE label=?", (label,)).fetchone()
+                item = {
+                    "label": label,
+                    "url": "",
+                    "minutes": 15,
+                    "expected": setting(db, "expected_" + label),
+                    "enabled": False,
+                    "samples": 0,
+                    "history": [],
+                }
+                if row:
+                    for key in ("id", "url", "minutes", "checked", "last_status", "enabled"):
+                        item[key] = row[key]
+                    stats = db.execute(
+                        """SELECT count(*) AS samples,sum(passed) AS good
+                                    FROM probes WHERE watch=? AND checked>=?""",
+                        (row["id"], since),
+                    ).fetchone()
+                    item.update(dict(stats))
+                    item["history"] = [
+                        dict(x)
+                        for x in db.execute(
+                            """SELECT checked,status,latency,passed
+                        FROM probes WHERE watch=? ORDER BY checked DESC LIMIT 8""",
+                            (row["id"],),
+                        )
+                    ]
+                systems.append(item)
+        return {"systems": systems, "alerts": self.alerts.status()}
 
     @staticmethod
     def check_hour(hour):
@@ -162,20 +262,31 @@ class Routines:
                 notice(db, text, now)
                 save(db, "last_day", today)
 
-    def _check(self, row, now):
+    def _check(self, row, now, force=False):
         if (
-            row["checked"]
+            not force
+            and row["checked"]
             and datetime.fromisoformat(row["checked"]) + timedelta(minutes=row["minutes"]) > now
         ):
             return
+        started = time.monotonic()
         try:
             status, content = internet.inspect(row["url"])
         except (HandError, ValueError):
             status, content = "sem resposta verificável", ""
+        latency = round((time.monotonic() - started) * 1000)
+        with self.memory.connect() as db:
+            expected = setting(db, "expected_" + row["label"])
+        passed = bool(content)
+        if expected and content:
+            passed = expected.casefold() in content.casefold()
+            status = status.split(" · ")[0] + (
+                " · texto confirmado" if passed else " · texto esperado ausente"
+            )
         fingerprint = (
             hashlib.sha256(content.encode()).hexdigest() if content else row["fingerprint"]
         )
-        changed = row["last_status"] != status if row["checked"] else not content
+        changed = row["last_status"] != status if row["checked"] else not passed
         if content and row["fingerprint"] and row["fingerprint"] != fingerprint:
             changed = True
             detail = "conteúdo mudou · " + status
@@ -187,9 +298,19 @@ class Routines:
                 WHERE enabled=1 AND id=? AND checked IS ?""",
                 (stamp(now), status, fingerprint, row["id"], row["checked"]),
             ).rowcount
+            if updated:
+                db.execute(
+                    "INSERT OR REPLACE INTO probes VALUES(?,?,?,?,?)",
+                    (row["id"], stamp(now), status, latency, int(passed)),
+                )
+                db.execute(
+                    "DELETE FROM probes WHERE watch=? AND checked<?",
+                    (row["id"], stamp(now - timedelta(days=7))),
+                )
             if updated and changed:
                 notice(db, f"{row['label']} · {detail}\n{row['url']}", now)
         log.info("acao=monitor id=%s alteracao=%s", row["id"], bool(changed))
+        return f"{row['label']} · {status} · {latency} ms\n{row['url']}"
 
     def tick(self, now):
         with self.lock:
@@ -202,6 +323,7 @@ class Routines:
                 if self.stop.is_set():
                     break
                 self._check(row, now)
+            self.alerts.deliver(now)
 
     def run(self):
         while not self.stop.is_set():

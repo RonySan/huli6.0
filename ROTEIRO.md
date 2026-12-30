@@ -1,4 +1,4 @@
-# Como estudar a HULI 6.1
+# Como estudar a HULI 6.2
 
 Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para criar o banco de treino, defina `HULI_DB=data/estudo.sqlite3` e reinicie. Abra o servidor em uma janela e o terminal em outra. A cada etapa, faça uma mudança pequena, execute os testes e observe o que realmente mudou.
 
@@ -109,3 +109,15 @@ Construa uma ferramenta de controle de manutenção. Comece com “abrir OS: rev
 | `huli/voice.py` e `huli/xtts_local.py` | O Piper e o XTTS devolvem o mesmo tipo de WAV ao cliente. | Meça memória, latência e qualidade de cada opção. |
 | `deploy/instalar-ubuntu.sh` | Instala o código e registra a unidade systemd. | Confirme o diretório gravável da conta de serviço e o acesso privado pelo celular. |
 | `tests/test_upgrade.py` e `tests/test_connections.py` | Exercitam migração, integrações, aprovação e privacidade. | Substitua as respostas simuladas por novas amostras públicas de teste. |
+
+## Laboratório 6.2
+
+| Componente | Como funciona | Experimento |
+| --- | --- | --- |
+| `capture.js`, `continuous.js` e `speech.py` | Microfone, detecção de pausa, WAV e transcrição sem ação automática | Diga uma frase antes do nome, chame Huli, continue e feche a aba |
+| `instalar_escuta.py` e `cadastrar_voz.py` | Verificam a integridade do modelo e associam consentimento ao áudio local | Revogue um perfil e confira a lista depois de entrar novamente |
+| `skills/projects.py` | Busca atualizações, agenda e tarefas na memória compartilhada | Compare perguntas sobre dois projetos com nomes diferentes |
+| `desktop.py` | Consulta o catálogo do Windows, cria planos de movimentação e pede aprovação | Recuse a abertura e tente organizar uma pasta contendo nomes repetidos |
+| `routines.py` e `central.js` | Armazenam e apresentam o resultado periódico dos dois sistemas | Mude o texto esperado e confira o histórico |
+| `alerts.py` e `accounts.py` | Guardam a autorização e registram as tentativas de entrega | Simule um erro da Meta nos testes e verifique que o envio não é repetido |
+| `deploy/ativar-servidor.sh` | Configura os complementos do Ubuntu | Confira a unidade, os caminhos e a VPN antes de migrar |

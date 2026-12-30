@@ -1,6 +1,6 @@
-# HULI 6.1 • assistente pessoal em Python
+# HULI 6.2 • assistente pessoal em Python
 
-Projeto educacional 6.1, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
+Projeto educacional 6.2, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
 
 **Ordem de leitura** — veja a árvore, faça o primeiro teste, abra os arquivos Python e siga [o roteiro de estudo](ROTEIRO.md). A [verificação por requisito](VERIFICACAO.md) registra o que foi testado e os limites desta versão.
 
@@ -8,13 +8,61 @@ Projeto educacional 6.1, para uma pessoa e vários aparelhos. O servidor mantém
 
 1. Feche a HULI com **Ctrl+C** na janela do servidor. Baixe o [ZIP do repositório](https://github.com/RonySan/huli6.0/archive/refs/heads/main.zip) e extraia em **Downloads**, separado da instalação atual.
 2. Na pasta recém-extraída, abra **ATUALIZAR_HULI.bat**. O destino é `C:\huli-estudo-v1\huli-estudo-v1`. O atualizador instala dependências, testa a nova cópia, faz backup do código substituído, da configuração original e do SQLite existente em uma pasta irmã `_backup_huli_...`. Guarde essa pasta em particular. O arquivo legado `huli\web\app.js.txt` vai para o backup e o navegador passa a usar o `app.js` do projeto.
-3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz Piper quando ainda não há voz neural configurada e adiciona `HULI_PIPER_MODEL` ao `.env` após testá-la. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
+3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz Piper quando ainda não há voz neural configurada e adiciona `HULI_PIPER_MODEL` ao `.env` após testá-la. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. A escuta usa o faster-whisper na CPU. O atualizador baixa o modelo multilíngue base (cerca de 148 MB) e seus pacotes. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
 4. Abra **INICIAR_HULI.bat** na pasta de destino, entre com o token de sempre e digite `rotinas`. Para testar as mãos, peça `Crie o arquivo teste.txt com Bom dia`, confira a prévia, aprove e peça `Leia o arquivo teste.txt`. Para receber uma mudança em Python ou `.env`, reinicie o processo do servidor. Uma recarga do Chrome atualiza a interface.
+
+## Primeiros minutos com a 6.2
+
+Abra a conversa e clique em **Ativar escuta contínua**. Autorize o microfone e diga **“Huli, que horas são?”**. Em seguida diga **“Que dia é hoje?”**. Após cada resposta a HULI espera mais uma frase por 30 segundos. Diga “pausar” para voltar à espera do nome ou “parar” para desligar durante a conversa. Em espera, use “Huli, parar”. O botão **Desligar microfone** funciona a qualquer momento. A escuta termina ao ocultar a aba, mudar de seção ou sair.
+
+Com o microfone ativo, o navegador envia os trechos com fala ao servidor privado para reconhecer o chamado. Cada trecho dura até 29 segundos. A rota de transcrição não executa comandos, registra histórico ou aciona serviços pagos. A frase precisa começar pelo nome do perfil para abrir a conversa. A fala seguinte já conta como pedido durante o intervalo de continuidade. Em um ambiente compartilhado, qualquer voz próxima pode ser reconhecida. Desligue a escuta quando terminar. A confirmação de ações continua pelos botões do painel ou pelo terminal autenticado.
+
+Em uma instalação manual do Windows use os dois comandos abaixo para preparar a escuta. O modelo é carregado em RAM no primeiro uso. Para computadores com menos memória, mantenha o microfone manual e a voz do navegador. A escuta também pode usar um whisper.cpp já configurado.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-escuta.txt
+.\.venv\Scripts\python.exe instalar_escuta.py
+```
+
+Reinicie e abra **Central** para confirmar o estado da escuta. Para usar outra pasta com um modelo multilíngue compatível, defina `HULI_ESCUTA` no `.env`. O instalador verifica os arquivos do [modelo base](https://huggingface.co/Systran/faster-whisper-base) baixados pela revisão indicada no código.
+
+### Projetos e compromissos
+
+| Pedido | Resultado |
+| --- | --- |
+| `Projeto MEDYNX: validar a agenda da clínica` | Salva uma atualização com data e ID, editável em Memória |
+| `Meus projetos` | Lista os projetos registrados |
+| `Resumo do projeto MEDYNX` | Mostra registros recentes e tarefas abertas que mencionam o projeto |
+| `Agende amanhã às 14:00 visita técnica` | Gera compromisso local e avisos |
+| `Próximos compromissos` | Consulta os próximos 15 compromissos e lembretes locais |
+
+O motor local recebe trechos dos projetos mencionados e até oito compromissos relevantes para perguntas de agenda. Os registros de projetos seguem o formato `Nome: atualização`. Ao corrigir pelo painel, mantenha esse formato. Para apagar um registro, use o ID em `apagar memória 4`, substituindo 4 pelo ID correspondente.
+
+### Programas e organização de arquivos
+
+A abertura atua no computador Windows que está executando o servidor da HULI, na sessão gráfica do usuário. A lista combina o menu Iniciar e os registros App Paths. Programas portáteis ou sem registro podem ficar de fora. Quando a HULI estiver no Ubuntu, a abertura no notebook dependerá de um cliente Windows de controle, previsto para uma etapa posterior.
+
+- `Listar programas` mostra os nomes que o Windows forneceu.
+- `Abra o VS Code`, `abra o Spotify`, `abra o Chrome` e `abra o Bloco de Notas` exibem o destino para aprovação. Se houver mais de um resultado, use o nome completo. O texto do usuário funciona como busca. O programa abre sem argumentos adicionais.
+- `Organize os arquivos` separa até 50 arquivos da raiz da área de trabalho em Documentos, Imagens, Áudio, Vídeos e Compactados. Para uma subpasta, use `organize os arquivos em Entrada`.
+- `Renomeie teste.txt para notas.txt` e `mova notas.txt para Documentos/notas.txt` mostram uma prévia antes de agir. Use uma pasta local com suporte a links físicos, como NTFS. Se o destino existir ou a origem mudar, a operação é cancelada e a HULI tenta desfazer os movimentos já realizados. Arquivos ficam dentro da área definida por `HULI_WORKSPACE`.
+
+### Central de monitoramento
+
+Abra **Central**. Para o OSSisten, preencha o endereço HTTPS público. No MEDYNX você pode trocar o endereço inicial por uma rota de saúde pública própria. Selecione um trecho estável da resposta como “Entrar” ou “ok”, escolha o intervalo entre 5 e 1.440 minutos e use **Salvar e ativar**. O cadastro do painel prevalece sobre o endereço do `.env`. Também é possível fornecer `HULI_OSSISTEN_URL` antes do primeiro cadastro.
+
+Use **Verificar agora**, **Atualizar** e **Pausar**. As oito últimas leituras mostram data, tempo de resposta e resultado. A contagem de 24 horas mede amostras positivas entre as consultas feitas, incluindo as manuais. O histórico detalhado é mantido por sete dias. Falha de conexão, texto esperado ausente e páginas com desafio JavaScript recebem indicadores próprios. O teste externo verifica o conteúdo público acessível. Verificar banco, login e funções internas exige uma rota de saúde oferecida pelo próprio serviço. Use somente um endereço público sem chaves ou dados pessoais.
+
+### Avisos automáticos no WhatsApp Business
+
+Configure a conta da Meta conforme a seção de contas abaixo. Acrescente ao `.env` o número de destino com DDI e DDD em `HULI_WA_DESTINO` e o nome de um modelo de utilidade aprovado em `HULI_WA_MODELO`. O modelo deve ser em português brasileiro, sem variáveis, cabeçalho de mídia ou botões dinâmicos. Sugestão de texto para aprovação na Meta: “Você tem novos avisos na HULI. Consulte o painel privado para ver os detalhes.”
+
+Reinicie. Em **Central**, use **Revisar ativação**, confira na Meta o texto exato do modelo, confira número e modelo na prévia e aprove. Use `desativar alertas WhatsApp` para revogar. A permissão cobre envios automáticos desse modelo para avisos de monitoramento, lembretes, compromissos e resumo com vencimento após a autorização. O conteúdo do banco fica local. Os eventos são agrupados com intervalo mínimo de cinco minutos entre solicitações. A HULI registra a tentativa antes da chamada e evita reenviar automaticamente em caso de resposta incerta. Confira o estado da última tentativa na Central. Autorize novamente depois de mudar o número de destino, o ID da linha ou o modelo. Mensagens avulsas continuam exigindo aprovação individual.
 
 ## Árvore do projeto
 
 ```text
-huli6.0-main/
+HULI-6.2/
 ├── .env.example
 ├── .gitignore
 ├── ATUALIZAR_HULI.bat
@@ -24,11 +72,14 @@ huli6.0-main/
 ├── VERIFICACAO.md
 ├── atualizar_windows.py
 ├── backup.py
+├── cadastrar_voz.py
 ├── conectar_google.py
 ├── iniciar_huli.py
+├── instalar_escuta.py
 ├── personalidade.json
 ├── preparar.py
 ├── requirements-dev.txt
+├── requirements-escuta.txt
 ├── requirements-google.txt
 ├── requirements-voz.txt
 ├── requirements-xtts.txt
@@ -36,6 +87,7 @@ huli6.0-main/
 ├── servidor.py
 ├── terminal.py
 ├── deploy/
+│   ├── ativar-servidor.sh
 │   ├── huli-backup.service
 │   ├── huli-backup.timer
 │   ├── huli.service
@@ -43,14 +95,17 @@ huli6.0-main/
 ├── huli/
 │   ├── __init__.py
 │   ├── accounts.py
+│   ├── alerts.py
 │   ├── api.py
 │   ├── assistant.py
 │   ├── config.py
 │   ├── connections.py
+│   ├── desktop.py
 │   ├── hands.py
 │   ├── internet.py
 │   ├── memory.py
 │   ├── routines.py
+│   ├── speech.py
 │   ├── voice.py
 │   ├── whatsapp.py
 │   ├── xtts_local.py
@@ -66,16 +121,21 @@ huli6.0-main/
 │   │   ├── clock.py
 │   │   ├── memories.py
 │   │   ├── notes.py
+│   │   ├── projects.py
 │   │   ├── reminders.py
 │   │   ├── router.py
 │   │   └── tasks.py
 │   └── web/
 │       ├── app.js
+│       ├── capture.js
+│       ├── central.js
+│       ├── continuous.js
 │       ├── index.html
 │       ├── style.css
 │       └── voice.js
 └── tests/
     ├── conftest.py
+    ├── test_62.py
     ├── test_api.py
     ├── test_brain.py
     ├── test_connections.py
@@ -321,6 +381,15 @@ py -3.12 -m venv .voz-xtts
 
 Defina `HULI_XTTS_PYTHON` com o caminho absoluto desse Python, `HULI_XTTS_MODEL` com o diretório do modelo, `HULI_VOICE_SAMPLE` com o WAV escolhido e `HULI_VOICE_CONSENT=true` apenas com autorização dessa pessoa. Reinicie a HULI. Para mudar de pessoa, redefina o consentimento e selecione o outro arquivo autorizado. Para voltar ao Piper, limpe a amostra, redefina o consentimento para `false` e reinicie. Remova gravações caso o consentimento seja retirado. A síntese acontece em processo local a cada trecho, com limite de 90 segundos. Consulte a [documentação do XTTS](https://coqui-tts.readthedocs.io/en/latest/models/xtts.html).
 
+**Dois ou mais perfis de voz.** Depois de configurar o Python e o modelo XTTS conforme acima, mantenha `HULI_VOICE_SAMPLE` vazio para manter o Piper como padrão. Para cada locutor autorizado, grave um WAV privado de 3 a 30 segundos fora da área de trabalho. Execute no servidor onde os arquivos ficarão disponíveis, usando os nomes e caminhos reais.
+
+```powershell
+.\.venv\Scripts\python.exe cadastrar_voz.py Perfil1 C:\Vozes\pessoa1.wav
+.\.venv\Scripts\python.exe cadastrar_voz.py Perfil2 C:\Vozes\pessoa2.wav
+```
+
+O comando pede confirmação individual e vincula a permissão ao conteúdo do arquivo. Entre novamente no painel e selecione a voz junto à escuta contínua. Para revogar, por exemplo, execute `.\.venv\Scripts\python.exe cadastrar_voz.py Perfil2 --remover`. A alteração vale na próxima síntese. Remova separadamente o WAV original. Uma troca no conteúdo do arquivo exige novo cadastro. No Ubuntu, configure permissões de leitura para o usuário huli e os caminhos locais correspondentes.
+
 Referências — [Web Speech API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API), [captura de áudio](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia), [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [eSpeak NG](https://github.com/espeak-ng/espeak-ng), [FFmpeg](https://ffmpeg.org/download.html).
 
 ## 6. API em uma página
@@ -329,10 +398,13 @@ O HTML e seus arquivos estáticos são públicos. Todas as rotas de `/api/`, inc
 
 | Método e rota | Corpo ou parâmetro | Retorno |
 | --- | --- | --- |
+| GET /api/central | — | Sistemas, amostras e estado dos alertas |
+| PUT /api/monitors | `label`, `url`, `minutes` e `expected` opcional | Configura MEDYNX ou OSSisten |
+| POST /api/transcribe | WAV PCM mono 16 kHz | Apenas transcrição, sem executar a frase |
 | GET /api/health | — | Processo, acesso ao banco, perfil e capacidade de voz. A disponibilidade do Ollama é verificada ao conversar. |
 | POST /api/chat | `{"text":"oi","scope":"local","audio":false}` | `text`, `source` e, quando solicitado, `audio_wav` em base64 ou `audio_warning`. Pode haver `proposal` (créditos) ou `hand_proposal` (mãos). |
 | POST /api/audio | Corpo binário WAV, WebM, MP4, Ogg, FLAC ou MP3 com MIME de áudio. Opções `?scope=private&reply_audio=true` | Transcrição em `transcript`, texto, origem e WAV quando disponível. Aceita só local ou private. |
-| POST /api/speech | `{"text":"Olá"}` até 2.000 caracteres | Binário audio/wav do sintetizador instalado |
+| POST /api/speech | `{"text":"Olá","profile":""}` até 2.000 caracteres | Binário audio/wav do sintetizador instalado |
 | POST /api/decision | `ticket` da proposta e `action` igual a `cancel`, `local` ou `public_work_confirmed` | Decisão única, restrita ao texto revisado |
 | GET /api/hands/pending | — | Pedidos das mãos aguardando aprovação, com a prévia exata |
 | POST /api/hands/decision | `ticket` do pedido e `action` igual a `approve` ou `refuse` | Executa só se aprovado; decisão única |
@@ -376,6 +448,17 @@ Use, por exemplo, Ubuntu Server 24.04 LTS com Python 3.12. Faça uma instalaçã
 | NVMe 500 GB | `/opt/huli`, `/var/lib/huli`, `/var/lib/ollama-modelos` | Sistema, aplicação, SQLite ativo, modelos e ferramentas de voz |
 | HD 1 de 180 GB | `/srv/huli-arquivos` | Documentos e primeira cópia diária do banco |
 | HD 2 de 180 GB | `/srv/huli-backup` | Segunda cópia diária do banco, cópia dos documentos e versões substituídas |
+
+### Ativar recursos no servidor particular
+
+Primeiro instale a aplicação conforme a próxima seção. Com o Ollama e o Tailscale instalados, execute na pasta extraída os recursos que desejar. A conta da VPN pode pedir autenticação. Antes de ativar as cópias, confirme a montagem dos dois discos conforme a seção 8.
+
+```bash
+sudo bash deploy/ativar-servidor.sh voz ollama vpn
+sudo bash deploy/ativar-servidor.sh backup
+```
+
+O recurso `voz` instala a transcrição e a síntese local, `ollama` baixa o modelo configurado, `vpn` ativa Tailscale Serve na porta local da HULI e `backup` testa uma cópia e habilita o timer. O serviço da HULI usa um único processo e inicia junto com o Ubuntu. Para migrar perfis e dados, transfira a base e os arquivos privados por canal seguro. Refaça caminhos absolutos de voz e contas no Ubuntu. A instalação no PC pode continuar sendo usada até a transferência.
 
 ### Aplicação e serviço
 
@@ -539,7 +622,7 @@ Referências — [SQLite em Python](https://docs.python.org/3/library/sqlite3.ht
 
 ## 9. Celular e notebook em casa e na rua
 
-Recomendação para a HULI 6.1 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
+Recomendação para a HULI 6.2 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
 
 1. Instale o [Tailscale no Ubuntu](https://tailscale.com/docs/install/linux) e abra a URL de autenticação exibida por `tailscale up`. No celular e no notebook, instale o aplicativo e entre na mesma rede privada.
 2. No painel do Tailscale, habilite DNS da rede e certificados HTTPS se solicitado. Restrinja o acesso à máquina e à porta HTTPS aos seus dispositivos ou à sua identidade.

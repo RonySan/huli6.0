@@ -33,3 +33,8 @@ google-token.json
 *.pth
 .voz*/
 .ruff_cache/
+
+# Perfis, modelos locais e amostras de voz
+perfis.json
+*.pcm
+whisper-base/

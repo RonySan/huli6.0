@@ -172,13 +172,23 @@ def main():
             check=True,
         )
     update(SOURCE, TARGET, backup)
-    print("HULI 6.1 atualizada. Cópia privada em", backup)
+    print("HULI 6.2 atualizada. Cópia privada em", backup)
     if not env.exists():
         subprocess.run([python, "preparar.py"], cwd=TARGET, check=True)
     try:
         install_voice(python, TARGET)
     except (subprocess.CalledProcessError, OSError):
         print("Voz opcional pendente. Consulte a seção de voz do README.")
+    try:
+        subprocess.run(
+            [python, "-m", "pip", "install", "-r", "requirements-escuta.txt"],
+            cwd=TARGET,
+            check=True,
+        )
+        if not read_env(env, "HULI_ESCUTA"):
+            subprocess.run([python, "instalar_escuta.py"], cwd=TARGET, check=True)
+    except (subprocess.CalledProcessError, OSError):
+        print("Escuta contínua pendente. Confira a seção de voz do README.")
     model_download(TARGET)
     print("Abra INICIAR_HULI.bat na pasta", TARGET)
 

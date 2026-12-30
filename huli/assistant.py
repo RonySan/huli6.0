@@ -5,6 +5,7 @@ import re
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
+from . import desktop
 from .brain.engines import EngineError
 from .brain.router import Router
 from .connections import Connections, HELP
@@ -83,10 +84,15 @@ class Assistant:
     def _hands_command(self, text):
         """Pedidos diretos em português; leitura executa, escrita propõe."""
         parsed = parse(text)
-        if parsed is None:
-            return None
-        tool, args = parsed
         try:
+            if parsed is None:
+                result = desktop.route(self.hands, text)
+                if result is None:
+                    return None
+                if isinstance(result, dict):
+                    return self._approval(result)
+                return {"source": "computador", "text": result}
+            tool, args = parsed
             if tool in READ_TOOLS:
                 answer = self.hands.run_read(tool, args)
                 log.info("acao=maos_leitura ferramenta=%s", tool)

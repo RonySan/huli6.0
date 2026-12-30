@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Atualizar HULI 6.1
+title Atualizar HULI 6.2
 set "PYHULI=C:\huli-estudo-v1\huli-estudo-v1\.venv\Scripts\python.exe"
 if exist "%PYHULI%" (
     "%PYHULI%" -I atualizar_windows.py
