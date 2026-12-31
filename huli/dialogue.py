@@ -186,6 +186,20 @@ def recap(memory, topic):
     )
 
 
+def _recall_results(memory, topic, query, prefer_facts=False):
+    rows = search(memory, query, topic=topic, limit=6, prefer_records=prefer_facts)
+    if not rows:
+        return "Não encontrei registros sobre isso neste assunto."
+    header = ""
+    if prefer_facts:
+        facts = [r for r in rows if r["kind"] != "conversa"]
+        if facts:
+            rows = facts
+        else:
+            header = "Encontrei no histórico deste assunto.\n"
+    return header + "\n".join(f"#{r['id']} · {r['text'][:500]}" for r in rows)
+
+
 def recall_command(text, memory, topic):
     key = plain(text).rstrip("?.! ")
     if key in {
@@ -209,6 +223,12 @@ def recall_command(text, memory, topic):
             "\n".join(f"#{r['id']} · {r['text'][:200]}" for r in rows)
             or "Ainda não tenho fatos ou preferências registrados."
         )
+    # Uma resposta antiga do modelo não é comprovante de um lançamento.
+    if re.match(
+        r"^(?:(?:o que |do que |oq )?(?:voce |vc )?(?:se )?(?:lembra|recorda)|o que (?:eu )?te pedi)\b",
+        key,
+    ) and re.search(r"\b(?:despesas?|gastos?|saldo|lancamentos?|gastei|recebi)\b", key):
+        return None
     if m := re.fullmatch(
         r"(fixe|fixar|desfixe|desfixar) (?:a )?mem[oó]ria (\d{1,15})[.!]?", text, re.IGNORECASE
     ):
@@ -216,17 +236,25 @@ def recall_command(text, memory, topic):
         if memory.pin(int(m[2]), enabled):
             return "Memória fixada." if enabled else "Memória desafixada."
         return "Não encontrei essa memória."
-    if m := re.fullmatch(
-        r"(?:(?:busque|pesquise|buscar|procure|encontre) (?:nas )?mem[oó]rias(?: sobre| por)?|(?:voc[eê] )?lembra (?:do que falamos |da nossa conversa )?sobre|o que (?:j[aá] )?(?:falamos|conversamos) sobre)[: ]+(.+)",
-        text,
-        re.IGNORECASE,
-    ):
-        query = m[1].rstrip(".?!")
-        rows = search(memory, query, topic=topic, limit=6)
-        return (
-            "\n".join(f"#{r['id']} · {r['text'][:500]}" for r in rows)
-            or "Não encontrei registros sobre isso neste assunto."
-        )
+    explicit = re.fullmatch(
+        r"(?:busque|pesquise|buscar|procure|encontre) (?:nas )?memorias(?: sobre| por)?[: ]+(.+)",
+        key,
+    )
+    if explicit:
+        return _recall_results(memory, topic, explicit[1])
+    natural = re.fullmatch(
+        r"(?:(?:o que |do que |oq )?(?:voce |vc |tu )?(?:se )?"
+        r"(?:lembra|recorda|guardou|memorizou|salvou)(?: do que falamos| da nossa conversa)? |"
+        r"o que (?:ja )?(?:falamos|conversamos) sobre |"
+        r"o que (?:eu )?(?:te )?pedi (?:para |pra |que voce )(?:guardar|gravar|memorizar) )"
+        r"(?:sobre[: ]+|a respeito |em relacao )?(?:do |da |de |dos |das |ao |a |o )?(.+)",
+        key,
+    )
+    if natural:
+        query = re.sub(r"^(?:meu |nosso |ultimo |do |da |o |a )+", "", natural[1])
+        query = re.split(r" (?:que (?:eu |a gente |nos )?|por favor\b)", query)[0].strip()
+        if query and query not in {"disso", "mim", "dele", "dela", "isso"}:
+            return _recall_results(memory, topic, query, prefer_facts=True)
     if key in {"memorias fixadas", "minhas memorias fixadas"}:
         rows = search(memory, "", topic=topic, pinned=True, limit=30)
         return (

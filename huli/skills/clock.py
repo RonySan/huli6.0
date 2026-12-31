@@ -16,8 +16,10 @@ DAYS = (
 
 def run(text, memory, now):
     if re.fullmatch(
-        r"(?:hora|horas|que horas s[aã]o(?: agora)?|que hora [eé]|"
-        r"data|data e hora|que dia [eé] hoje|qual (?:[eé] )?a data(?: de hoje)?)[?.!]*",
+        r"(?:(?:me (?:diga|fala) |voc[eê] sabe )?(?:hora|horas|que horas? s[aã]o|"
+        r"que hora [eé]|qual (?:[eé] )?a hora)(?: agora)?|"
+        r"data|data e hora|que dia [eé] hoje|qual (?:[eé] )?a data(?: de hoje)?)"
+        r"(?:,? por favor)?[\s?.!]*",
         text,
         re.IGNORECASE,
     ):

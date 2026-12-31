@@ -1,6 +1,6 @@
-# HULI 6.3.1 • assistente pessoal em Python
+# HULI 6.3.2 • assistente pessoal em Python
 
-Projeto educacional 6.3.1, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
+Projeto educacional 6.3.2, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
 
 **Ordem de leitura** — veja a árvore, faça o primeiro teste, abra os arquivos Python e siga [o roteiro de estudo](ROTEIRO.md). A [verificação por requisito](VERIFICACAO.md) registra o que foi testado e os limites desta versão.
 
@@ -11,13 +11,21 @@ Projeto educacional 6.3.1, para uma pessoa e vários aparelhos. O servidor mant�
 3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz brasileira Helena quando ainda não há voz neural configurada ou quando a voz é a Faber padrão. O instalador testa o som antes de atualizar o `.env`. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. A escuta usa o faster-whisper na CPU. O atualizador baixa o modelo multilíngue base (cerca de 148 MB) e seus pacotes. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
 4. Abra **INICIAR_HULI.bat** na pasta de destino, entre com o token de sempre e digite `rotinas`. Para testar as mãos, peça `Crie o arquivo teste.txt com Bom dia`, confira a prévia, aprove e peça `Leia o arquivo teste.txt`. Para receber uma mudança em Python ou `.env`, reinicie o processo do servidor. Uma recarga do Chrome atualiza a interface.
 
-## Primeiros minutos com a 6.3.1
+## Primeiros minutos com a 6.3.2
+
+**Consultar o que foi registrado.** No modo Local, pergunte “O que você lembra do teste?” para buscar fatos e trechos da conversa. A busca dá prioridade aos fatos encontrados. O histórico respeita o assunto selecionado. Para ver o valor que entrou no caixa, pergunte “Quanto foi a despesa de teste?” ou “Qual foi o valor do lançamento 1?”. As consultas reconhecidas usam o banco local, inclusive com o Ollama ocupado ou desligado.
+
+- “Quanto gastei hoje?”, “Qual é meu saldo?” e “Quanto recebi no mês passado?” consultam os lançamentos ativos. A data usa o fuso configurado. Sem período, o balanço usa o mês em curso.
+- “Quanto gastei com mercado?” procura a descrição no mês atual. A busca por uma despesa específica, como “Qual foi o valor da despesa de mercado?”, procura também nos meses anteriores quando a pergunta omite o período. Se encontrar várias, a HULI mostra a quantidade, o total e até cinco delas. O caixa contém o que você registrou manualmente.
+- Para conferir e retirar um lançamento dos totais, primeiro pergunte “Qual o valor do lançamento 1?”. Confira número, data, descrição e valor. Use “apagar lançamento 1” ou “estornar lançamento 1” com o número conferido. O estorno fica no histórico e repetir a ordem mantém os mesmos totais. Uma pergunta com ponto de interrogação apenas consulta o caixa. Para digitar um lançamento, use “Gastei 1 real em teste”. Quando usar voz, acompanhe a transcrição porque o reconhecimento pode omitir sinais de pontuação.
+- Confira a origem ao lado da resposta. **Finanças** lê o caixa. **Memória** busca registros do proprietário. **Ollama** gera texto e ainda pode cometer erros em perguntas que escapem dessas regras. Para conferir uma cifra, abra o “balanço do mês” ou consulte o número do lançamento.
+
 
 **Guardar nomes e continuar a conversa.** No modo **Local**, experimente “Grave que minha esposa se chama Ana e minha sogra se chama Lia. Que prato levo para a festa?” Depois pergunte “Como se chamam minha esposa e minha sogra?”. A HULI grava os nomes reconhecidos no SQLite antes de consultar o Ollama. A pergunta sobre os nomes funciona mesmo com o modelo desligado. Também valem pedidos informais como “aliás, grava aí o nome da minha esposa é Ana”.
 
 Se a versão antiga respondeu “entendi” sem criar um fato no perfil, envie os nomes uma vez no modo Local. A atualização mantém os dados existentes e deixa para você confirmar os fatos ausentes. Repetir o mesmo nome reutiliza o registro. Para corrigir, diga “Minha sogra se chama Eva”. Há um campo por parentesco. Para vários familiares do mesmo tipo, use fatos separados. Em uma mensagem que mistura um nome com uma ação, o trecho restante vai apenas para a conversa local. Peça uma ação em uma mensagem separada.
 
-**Testar o Ollama.** Digite “diagnóstico ollama” no modo **Local**. A HULI verifica se o modelo está instalado e solicita uma resposta curta sem usar seu histórico. Se a conexão falhar, abra o Ollama e confira a porta e o resultado de `ollama list`. Se faltar o modelo, use o comando de download que aparecer. Se houver demora, consulte a seção 2. Se aparecer um erro HTTP, anote o número. Quando o modelo está indisponível, as regras locais conseguem responder a comandos e a algumas perguntas simples, como uma sugestão de acompanhamento para uma festa.
+**Testar o Ollama.** Digite “diagnóstico ollama” no modo **Local**. A HULI verifica se o modelo está instalado, solicita uma resposta curta sem usar seu histórico e mostra quantos segundos o teste levou. A primeira chamada pode incluir a carga do modelo. Repita para medir com o modelo já carregado. Se a conexão falhar, abra o Ollama e confira a porta e o resultado de `ollama list`. Se faltar o modelo, use o comando de download que aparecer. Se houver demora, consulte a seção 2. Se aparecer um erro HTTP, anote o número. Quando o modelo está indisponível, as regras locais conseguem responder a comandos e a algumas perguntas simples, como uma sugestão de acompanhamento para uma festa.
 
 ### Usar a memória e a conversa
 
@@ -75,7 +83,7 @@ Clique em **Ações** para escolher um exemplo. Ajuste o texto, os números e os
 
 ### Conversar por voz
 
-Abra a conversa e clique em **Ativar escuta contínua**. Autorize o microfone e diga **“Huli, que horas são?”**. Em seguida diga **“Que dia é hoje?”**. Após cada resposta a HULI espera mais uma frase por 30 segundos. Diga “pausar” para voltar à espera do nome ou “parar” para desligar durante a conversa. Em espera, use “Huli, parar”. O botão **Desligar microfone** funciona a qualquer momento. A escuta termina ao ocultar a aba, mudar de seção ou sair.
+Abra a conversa e clique em **Ativar escuta contínua**. Autorize o microfone e diga **“Huli, que horas são?”**. Espere a resposta terminar e, quando aparecer a mensagem de continuação, diga **“Huli, minhas tarefas”**. Deixe **Ouvir respostas** marcado para receber a resposta em voz alta. Após cada resposta a HULI espera mais uma frase por 30 segundos. Diga “pausar” para voltar à espera do nome ou “parar” para desligar durante a conversa. Em espera, use “Huli, parar”. O botão **Desligar microfone** funciona a qualquer momento. A escuta termina ao ocultar a aba, mudar de seção ou sair.
 
 Com o microfone ativo, o navegador envia os trechos com fala ao servidor privado para reconhecer o chamado. Cada trecho dura até 29 segundos. A rota de transcrição não executa comandos, registra histórico ou aciona serviços pagos. A frase precisa começar pelo nome do perfil para abrir a conversa. A fala seguinte já conta como pedido durante o intervalo de continuidade. Em um ambiente compartilhado, qualquer voz próxima pode ser reconhecida. Desligue a escuta quando terminar. A confirmação de ações continua pelos botões do painel ou pelo terminal autenticado.
 
@@ -124,7 +132,7 @@ Reinicie. Em **Central**, use **Revisar ativação**, confira na Meta o texto ex
 ## Árvore do projeto
 
 ```text
-HULI-6.3.1/
+HULI-6.3.2/
 ├── .env.example
 ├── .gitignore
 ├── ATIVAR_VOZ_FEMININA.bat
@@ -187,6 +195,7 @@ HULI-6.3.1/
 │   │   ├── calculator.py
 │   │   ├── clock.py
 │   │   ├── finances.py
+│   │   ├── ledger.py
 │   │   ├── memories.py
 │   │   ├── notes.py
 │   │   ├── organization.py
@@ -213,6 +222,7 @@ HULI-6.3.1/
     ├── test_connections.py
     ├── test_dialogue.py
     ├── test_hands.py
+    ├── test_local_records.py
     ├── test_memory.py
     ├── test_mixed_chat.py
     ├── test_skills.py
@@ -701,7 +711,7 @@ Referências — [SQLite em Python](https://docs.python.org/3/library/sqlite3.ht
 
 ## 9. Celular e notebook em casa e na rua
 
-Recomendação para a HULI 6.3.1 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
+Recomendação para a HULI 6.3.2 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
 
 1. Instale o [Tailscale no Ubuntu](https://tailscale.com/docs/install/linux) e abra a URL de autenticação exibida por `tailscale up`. No celular e no notebook, instale o aplicativo e entre na mesma rede privada.
 2. No painel do Tailscale, habilite DNS da rede e certificados HTTPS se solicitado. Restrinja o acesso à máquina e à porta HTTPS aos seus dispositivos ou à sua identidade.

@@ -12,6 +12,7 @@ from .connections import HELP, Connections
 from .hands import READ_TOOLS, HandError, Hands, parse
 from .memory import Memory
 from .recall import plain
+from .skills import ledger
 from .skills.router import dispatch
 from .skills.schedule import FollowUp
 
@@ -133,7 +134,10 @@ class Assistant:
         if not remaining:
             dialogue.point_to(self.memory, topic, ids[next(reversed(ids))], now)
             return {"source": "memória", "text": confirmation}
-        # O que sobrou serve apenas para conversar. Nunca o reinterprete como comando.
+        # O trecho restante admite apenas consultas e conversa, nunca ações.
+        report = ledger.query(remaining, self.memory, now)
+        if report:
+            return {"source": "finanças", "text": confirmation + "\n\n" + report}
         source, answer, _ = self.brain.local_answer(remaining, hands=None, topic=topic)
         if source == "ollama" or self.cfg.engine == "rules":
             self.memory.exchange(remaining, self.cfg.name, answer, topic)

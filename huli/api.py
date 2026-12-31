@@ -168,7 +168,7 @@ def create_app(cfg, voice: Voice | None = None):
             "speak": voice.can_speak,
             "cloud": cfg.cloud_enabled and cfg.engine != "rules",
             "hands": True,
-            "version": "6.3.1",
+            "version": "6.3.2",
             "continuous": listener.ready,
             "profiles": list(profiles(cfg)),
             "internet": cfg.internet,

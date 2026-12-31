@@ -51,7 +51,16 @@ def prepare(db):
 
 
 def search(
-    memory, query, *, kind=None, topic=None, before=None, limit=8, pinned=False, all_terms=False
+    memory,
+    query,
+    *,
+    kind=None,
+    topic=None,
+    before=None,
+    limit=8,
+    pinned=False,
+    all_terms=False,
+    prefer_records=False,
 ):
     """topic restringe apenas conversas. Preferências e fatos são do proprietário."""
     keys = terms(query)
@@ -84,6 +93,9 @@ def search(
                 joiner = " AND " if all_terms else " OR "
                 where.append("(" + joiner.join("instr(plain(m.text),?)" for _ in tests) + ")")
                 args.extend(tests)
+        if prefer_records:
+            # Priorize os fatos antes do LIMIT, inclusive se houver muitas conversas recentes.
+            order = "(m.kind='conversa'), " + order
         conditions = " AND ".join(where) or "1"
         rows = db.execute(
             f"""SELECT m.id,m.kind,m.text,m.created,m.pinned,m.topic FROM {source}

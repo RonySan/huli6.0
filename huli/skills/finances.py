@@ -3,9 +3,15 @@
 import re
 from decimal import Decimal
 
+from ..recall import plain
+from .ledger import allowance, money, query, totals
+
 NAME = "finanças"
 DESCRIPTION = "Controlar entradas, despesas e limite de gastos do mês"
-EXAMPLE = "Gastei 49,90 em mercado • recebi 250 por serviço • balanço do mês"
+EXAMPLE = (
+    "Gastei 49,90 em mercado • recebi 250 por serviço • balanço do mês • "
+    "quanto gastei no mercado? • lançamento 1 • estornar lançamento 1"
+)
 ACTIONS = [
     ("Registrar uma despesa", "Gastei R$ 49,90 em mercado"),
     ("Registrar uma entrada", "Recebi R$ 250,00 por serviço"),
@@ -14,7 +20,9 @@ ACTIONS = [
     ("Estornar lançamento", "Estornar lançamento 1"),
 ]
 
-VALUE = r"(?:R\$\s*)?(\d{1,3}(?:\.\d{3}){1,2}(?:,\d{1,2})?|\d{1,9}(?:[.,]\d{1,2})?)(?: reais)?"
+VALUE = (
+    r"(?:R\$\s*)?(\d{1,3}(?:\.\d{3}){1,2}(?:,\d{1,2})?|\d{1,9}(?:[.,]\d{1,2})?)(?: (?:real|reais))?"
+)
 
 
 def cents(value):
@@ -23,35 +31,11 @@ def cents(value):
     return int(Decimal(value.replace(",", ".")) * 100)
 
 
-def money(value):
-    main, frac = divmod(abs(value), 100)
-    sign = "−" if value < 0 else ""
-    integer = f"{main:,}".replace(",", ".")
-    return f"{sign}R$ {integer},{frac:02d}"
-
-
-def totals(db, month):
-    row = db.execute(
-        """SELECT coalesce(sum(CASE WHEN cents>0 THEN cents END),0),
-        coalesce(sum(CASE WHEN cents<0 THEN -cents END),0)
-        FROM ledger WHERE month=? AND cancelled=0""",
-        (month,),
-    ).fetchone()
-    return row[0], row[1]
-
-
-def allowance(db, month, spent):
-    target = db.execute("SELECT cents FROM limits_monthly WHERE month=?", (month,)).fetchone()
-    if target is None:
-        return ""
-    remaining = target[0] - spent
-    if remaining < 0:
-        return f"\nOrçamento ultrapassado em {money(-remaining)}."
-    return f"\nDisponível no orçamento de {money(target[0])} · {money(remaining)}."
-
-
 def run(text, memory, now):
     month = now.strftime("%Y-%m")
+    # Uma pergunta com a mesma forma de uma ordem nunca altera o caixa.
+    if "?" in text or re.search(r",? (?:n[eé]|certo|confere|correto|foi isso)[.! ]*$", text, re.I):
+        return query(text, memory, now)
     if m := re.fullmatch(
         r"(gastei|recebi|despesa|receita|entrada):?\s*"
         + VALUE
@@ -64,7 +48,7 @@ def run(text, memory, now):
         if (
             m[1].lower() in ("recebi", "gastei")
             and not m[3]
-            and not re.search(r"R\$|\breais\b", text, re.IGNORECASE)
+            and not re.search(r"R\$|\b(?:real|reais)\b", text, re.IGNORECASE)
         ):
             return None
         description = m[4].strip().rstrip(".")
@@ -96,37 +80,21 @@ def run(text, memory, now):
             return f"Limite para {now:%m/%Y} atualizado." + allowance(
                 db, month, totals(db, month)[1]
             )
-    if re.fullmatch(
-        r"(?:meu )?(?:balan[cç]o|extrato|saldo|gastos) (?:do m[eê]s|deste m[eê]s)|quanto gastei (?:este|esse) m[eê]s\??",
-        text,
-        re.IGNORECASE,
-    ):
-        with memory.connect() as db:
-            db.execute("BEGIN")
-            income, spent = totals(db, month)
-            lines = [
-                f"{now:%m/%Y} · Entradas {money(income)} · Despesas {money(spent)}",
-                f"Saldo {money(income - spent)}" + allowance(db, month, spent),
-            ]
-            rows = db.execute(
-                """SELECT * FROM ledger WHERE month=? AND cancelled=0
-                               ORDER BY id DESC LIMIT 15""",
-                (month,),
-            ).fetchall()
-            if rows:
-                lines.append("Lançamentos mais recentes")
-            for row in rows:
-                lines.append(f"{row['id']} · {row['description']} · {money(row['cents'])}")
-        return "\n".join(lines)
+    # Apenas uma ordem com ID exato estorna. Um rótulo pode se repetir.
+    key = plain(text).rstrip(".! ")
     if m := re.fullmatch(
-        r"(?:estornar|estorne) (?:o )?lan[cç]amento (\d{1,15})[.!]?", text, re.IGNORECASE
+        r"(?:estornar|estorne|apagar|apague|excluir|exclua|remover|remova|cancelar|cancele)"
+        r" (?:[oa] )?(lancamento|despesa|gasto|entrada|receita) (?:numero |no |#)?(\d{1,15})",
+        key,
     ):
+        ident = int(m[2])
         with memory.connect() as db:
-            changed = db.execute(
-                "UPDATE ledger SET cancelled=1 WHERE id=? AND cancelled=0", (int(m[1]),)
-            )
-        return (
-            f"Lançamento {m[1]} estornado."
-            if changed.rowcount
-            else "Lançamento inexistente ou já estornado."
-        )
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT cents,cancelled FROM ledger WHERE id=?", (ident,)).fetchone()
+            if not row or row["cancelled"]:
+                return "Lançamento inexistente ou já estornado."
+            if m[1] != "lancamento" and (m[1] in {"despesa", "gasto"}) != (row["cents"] < 0):
+                return "Esse número é de outro tipo de lançamento. Confira o extrato."
+            db.execute("UPDATE ledger SET cancelled=1 WHERE id=?", (ident,))
+        return f"Lançamento {ident} estornado. O registro saiu dos totais e fica no histórico."
+    return query(text, memory, now)

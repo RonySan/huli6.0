@@ -156,6 +156,8 @@ def build(cfg, memory, text, topic, use_tools):
         "revisão, entregue o texto revisado preservando o sentido e os valores exatos. Se houver duas interpretações plausíveis, faça uma "
         "pergunta específica. Prefira a correção mais recente do usuário. Não invente recordações, "
         "consultas, confirmações ou ações. Se faltar um dado, diga qual. "
+        "Você não tem acesso direto ao caixa. Nunca deduza valores de despesas ou saldos "
+        "pessoais pelo histórico. Para consultar, indique o comando 'balanço do mês'. "
     )
     if use_tools:
         system += (

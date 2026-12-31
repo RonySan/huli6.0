@@ -158,11 +158,15 @@ export class Continuous {
         if (text) await this.send(text);
         return;
       }
+      // O transcritor pode colocar um travessão, vírgula ou ponto junto do nome.
+      const clean = text.replace(/^[\s,.:;!?…–—-]+/u, "");
+      const word = clean.split(/[\s,.:;!?…–—-]+/u)[0];
       const name = this.info.name.toLowerCase();
-      const word = text.split(/[\s,.:;!?]+/)[0].toLowerCase();
-      const called = word === name || (name === "huli" && ["uli", "hully", "húli"].includes(word));
+      const called = word.toLowerCase() === name ||
+        (name === "huli" && /^(?:uli|hully|húli)$/iu.test(word));
       if (!called && !this.awake) return;
-      if (called) text = text.slice(word.length).replace(/^[\s,.:;!?-]+/, "");
+      if (called) text = clean.slice(word.length).replace(/^[\s,.:;!?…–—-]+/u, "");
+      text = text.replace(/\s+([.?!])/g, "$1");
       if (/^(?:(?:desligar|desligue|encerrar|parar)(?: a)? (?:escuta|conversa)|pare|parar|silêncio)[.!?]*$/i.test(text)) {
         this.stop();
         return;

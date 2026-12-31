@@ -1,6 +1,18 @@
-# Autoverificação da HULI 6.3.1
+# Autoverificação da HULI 6.3.2
 
 Esta matriz liga os requisitos ao código entregue. Os testes foram executados em Linux com Python 3.12. O objetivo é distinguir o comportamento observado das partes que ainda dependem dos seus aparelhos e das suas contas.
+
+## Testes da HULI 6.3.2
+
+A suíte passou em Linux com Python 3.12 e avisos tratados como erros. Foram 180 testes, incluindo 19 casos de regressão em `tests/test_local_records.py`.
+
+| Cenário | Resultado |
+| --- | --- |
+| Valor sugerido incorretamente no histórico | A pergunta sobre a despesa recuperou R$ 1,00 do caixa mesmo com R$ 150,00 no histórico e outros lançamentos ativos. O teste falha se a consulta for enviada ao modelo. |
+| Caixa e estorno | Consultas por ID, descrição, dia e mês, repetição de descrição, mudança de ano, pergunta sem gravação e dois estornos simultâneos do mesmo lançamento. |
+| Lembrança do teste | A busca local voltou ao fato mesmo com dez respostas posteriores que citavam a mesma palavra. A busca de conversa respeitou o assunto ativo. |
+| Ollama ocupado e indisponível | Ensaio em CPU com Qwen3 8B em paralelo com consultas locais e repetição das consultas em uma porta sem serviço. O tempo de geração de uma resposta aberta varia conforme a carga e o equipamento. |
+| Escuta contínua | No Chrome Headless em Linux, o microfone virtual reproduziu fala sintética em português. A HULI ignorou “minhas tarefas” em espera, respondeu a “Huli, que horas são?” e “Huli, minhas tarefas”, reproduziu os dois áudios com Helena e voltou a ouvir. Usamos o modelo base local do faster-whisper. A captação física e a voz do usuário precisam ser verificadas no aparelho. |
 
 ## Testes da HULI 6.3.1
 

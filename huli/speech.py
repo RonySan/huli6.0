@@ -66,7 +66,12 @@ class Listener:
                 language="pt",
                 beam_size=3,
                 temperature=0,
-                initial_prompt=self.cfg.name.title() + ".",
+                # Exemplos de pronúncia e pontuação ajudam em trechos muito curtos.
+                # A transcrição ainda precisa conter o nome para acordar o cliente.
+                initial_prompt=(
+                    self.cfg.name.title()
+                    + ". Que horas são? Minhas tarefas, lembretes, saldo, gastos, pausar."
+                ),
                 condition_on_previous_text=False,
                 without_timestamps=True,
             )

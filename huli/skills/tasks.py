@@ -14,7 +14,24 @@ def run(text, memory, now):
     if match:
         ident = memory.add_item("tarefa", match[1].strip())
         return f"Tarefa {ident} criada."
-    if re.fullmatch(r"(?:(?:listar|minhas|lista de) )?tarefas[?.]?", text, re.IGNORECASE):
+    if re.fullmatch(
+        r"quantas tarefas(?: pendentes)? (?:eu )?tenho(?: pendentes| em aberto)?[\s?.!]*",
+        text,
+        re.IGNORECASE,
+    ):
+        with memory.connect() as db:
+            count = db.execute(
+                "SELECT count(*) FROM items WHERE kind='tarefa' AND done=0"
+            ).fetchone()[0]
+        return (
+            "Você tem 1 tarefa pendente." if count == 1 else f"Você tem {count} tarefas pendentes."
+        )
+    if re.fullmatch(
+        r"(?:(?:listar|liste|mostre|mostrar|me mostre|quais s[aã]o|lista de) )?"
+        r"(?:as )?(?:minhas )?tarefas(?: pendentes| em aberto)?(?:,? por favor)?[\s?.!]*",
+        text,
+        re.IGNORECASE,
+    ):
         rows = memory.items("tarefa")
         return "\n".join(format_task(r, now.tzinfo) for r in rows) or "Nenhuma tarefa pendente."
     match = re.fullmatch(

@@ -3,6 +3,7 @@
 import json
 import re
 from threading import BoundedSemaphore
+from time import monotonic
 from typing import Protocol
 
 from ..dialogue import name_for, recap
@@ -96,6 +97,7 @@ class Ollama:
         """Testa o modelo de verdade, sem enviar o histórico nem acionar ferramentas."""
 
         def probe():
+            start = monotonic()
             self._check_local_model()
             messages = [{"role": "user", "content": "Responda apenas OK."}]
             result = self._chat(messages, None, limit=16)
@@ -103,7 +105,10 @@ class Ollama:
             reply = message.get("content") if isinstance(message, dict) else None
             if not isinstance(reply, str) or not reply.strip():
                 raise EngineError("O Ollama aceitou o teste, mas devolveu uma resposta vazia.")
-            return f"Ollama ativo. O modelo {self.cfg.model} respondeu ao teste local."
+            elapsed = f"{monotonic() - start:.1f}".replace(".", ",")
+            return (
+                f"Ollama ativo. O modelo {self.cfg.model} respondeu ao teste local em {elapsed} s."
+            )
 
         return self._guarded(probe)
 
