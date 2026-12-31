@@ -12,13 +12,17 @@ dados=/var/lib/huli
 voz() {
     "$python_huli" -m pip install -r requirements-voz.txt -r requirements-escuta.txt
     runuser -u huli -- "$python_huli" instalar_escuta.py "$dados/whisper-base"
-    runuser -u huli -- "$python_huli" -m piper.download_voices --download-dir "$dados/vozes" pt_BR-faber-medium
+    runuser -u huli -- "$python_huli" - <<'PY'
+from pathlib import Path
+from instalar_helena import prepare_voice
+prepare_voice(Path("/var/lib/huli/vozes"))
+PY
     "$python_huli" - <<'PY'
 from dotenv import dotenv_values,set_key
 from pathlib import Path
 cfg=dotenv_values(".env")
-if not cfg.get("HULI_PIPER_MODEL"):
-    path=Path("/var/lib/huli/vozes/pt_BR-faber-medium.onnx")
+if not cfg.get("HULI_VOICE_SAMPLE") and Path(cfg.get("HULI_PIPER_MODEL") or "").name in ("","pt_BR-faber-medium.onnx"):
+    path=Path("/var/lib/huli/vozes/pt_BR-helena-medium.onnx")
     if not path.is_file() or not Path(str(path)+".json").is_file():
         raise SystemExit("Confira o download do Piper.")
     set_key(".env","HULI_PIPER_MODEL",str(path),quote_mode="never")

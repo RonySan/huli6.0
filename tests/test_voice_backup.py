@@ -51,3 +51,40 @@ def test_real_ffmpeg_temporary_files(cfg, tmp_path, monkeypatch):
     monkeypatch.setattr(voice, "run", adapter)
     assert local.listen(audio.getvalue()) == "oi"
     assert not files[0].exists()
+
+
+def test_helena_updates_only_voice_and_keeps_backup(tmp_path):
+    from dotenv import dotenv_values
+    from instalar_helena import activate
+
+    env = tmp_path / ".env"
+    original = "HULI_ENGINE=rules\nHULI_VOICE_SAMPLE=antiga.wav\nHULI_PIPER_MODEL=outra.onnx\n"
+    env.write_text(original, encoding="utf-8")
+    model = Path("data/vozes/pt_BR-helena-medium.onnx")
+    stream = io.BytesIO()
+    with wave.open(stream, "wb") as wav:
+        wav.setparams((1, 2, 22050, 0, "NONE", ""))
+        wav.writeframes(b"\x01\x00" * 12000)
+    for _ in range(2):
+        activate(env, model, stream.getvalue())
+    cfg = dotenv_values(env)
+    assert cfg["HULI_ENGINE"] == "rules"
+    assert cfg["HULI_VOICE_SAMPLE"] == ""
+    assert cfg["HULI_PIPER_MODEL"] == model.as_posix()
+    backups = list(tmp_path.glob(".env.antes-helena-*"))
+    assert len(backups) == 1 and backups[0].read_text(encoding="utf-8") == original
+
+
+def test_helena_rejects_invalid_voice(tmp_path):
+    from instalar_helena import activate, prepare_voice, MODEL
+
+    env = tmp_path / ".env"
+    env.write_text("HULI_ENGINE=rules", encoding="utf-8")
+    model = tmp_path / MODEL
+    model.write_bytes(b"incorreto")
+    with pytest.raises(RuntimeError):
+        prepare_voice(tmp_path)
+    with pytest.raises(wave.Error):
+        activate(env, model, b"audio ausente")
+    assert env.read_text(encoding="utf-8") == "HULI_ENGINE=rules"
+    assert not list(tmp_path.glob(".env.antes-helena-*"))

@@ -8,7 +8,7 @@ Projeto educacional 6.3, para uma pessoa e vários aparelhos. O servidor mantém
 
 1. Feche a HULI com **Ctrl+C** na janela do servidor. Baixe o [ZIP do repositório](https://github.com/RonySan/huli6.0/archive/refs/heads/main.zip) e extraia em **Downloads**, separado da instalação atual.
 2. Na pasta recém-extraída, abra **ATUALIZAR_HULI.bat**. O destino é `C:\huli-estudo-v1\huli-estudo-v1`. O atualizador instala dependências, testa a nova cópia, faz backup do código substituído, da configuração original e do SQLite existente em uma pasta irmã `_backup_huli_...`. Guarde essa pasta em particular. O arquivo legado `huli\web\app.js.txt` vai para o backup e o navegador passa a usar o `app.js` do projeto.
-3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz Piper quando ainda não há voz neural configurada e adiciona `HULI_PIPER_MODEL` ao `.env` após testá-la. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. A escuta usa o faster-whisper na CPU. O atualizador baixa o modelo multilíngue base (cerca de 148 MB) e seus pacotes. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
+3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz brasileira Helena quando ainda não há voz neural configurada ou quando a voz é a Faber padrão. O instalador testa o som antes de atualizar o `.env`. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. A escuta usa o faster-whisper na CPU. O atualizador baixa o modelo multilíngue base (cerca de 148 MB) e seus pacotes. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
 4. Abra **INICIAR_HULI.bat** na pasta de destino, entre com o token de sempre e digite `rotinas`. Para testar as mãos, peça `Crie o arquivo teste.txt com Bom dia`, confira a prévia, aprove e peça `Leia o arquivo teste.txt`. Para receber uma mudança em Python ou `.env`, reinicie o processo do servidor. Uma recarga do Chrome atualiza a interface.
 
 ## Primeiros minutos com a 6.3
@@ -121,6 +121,7 @@ Reinicie. Em **Central**, use **Revisar ativação**, confira na Meta o texto ex
 HULI-6.3/
 ├── .env.example
 ├── .gitignore
+├── ATIVAR_VOZ_FEMININA.bat
 ├── ATUALIZAR_HULI.bat
 ├── INICIAR_HULI.bat
 ├── README.md
@@ -132,6 +133,7 @@ HULI-6.3/
 ├── conectar_google.py
 ├── iniciar_huli.py
 ├── instalar_escuta.py
+├── instalar_helena.py
 ├── personalidade.json
 ├── preparar.py
 ├── requirements-dev.txt
@@ -427,14 +429,14 @@ HULI_FFMPEG_BIN=/usr/bin/ffmpeg
 HULI_ESPEAK_BIN=/usr/bin/espeak-ng
 ```
 
-**Piper em português brasileiro.** A instalação via atualizador baixa a voz `pt_BR-faber-medium`. Para configurar manualmente no Windows, na raiz da instalação, execute estes comandos.
+**Voz feminina Helena em português brasileiro**
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-voz.txt
-.\.venv\Scripts\python.exe -m piper.download_voices --download-dir data/vozes pt_BR-faber-medium
-```
+1. No Windows, encerre o servidor com **Ctrl+C**. Extraia o pacote de voz em Downloads e abra `ATIVAR_VOZ_FEMININA.bat`. O pacote reconhece a instalação em `C:\huli-estudo-v1\huli-estudo-v1`. Para outro caminho, coloque o arquivo BAT e `instalar_helena.py` junto de `servidor.py` e execute o BAT.
+2. A primeira ativação precisa da internet. O instalador usa o Piper do ambiente da HULI e baixa os dois arquivos do [modelo Helena de brunodbarros](https://huggingface.co/brunodbarros/piper-tts-pt_BR-helena-medium), publicado sob licença MIT. São cerca de 64 MB de voz. Ele verifica os arquivos, gera uma frase em WAV e guarda uma cópia privada `.env.antes-helena-...` antes de alterar a configuração.
+3. Abra `INICIAR_HULI.bat` na instalação original, atualize a página, marque **Ouvir respostas** e mantenha **Voz padrão** se houver seletor de perfis. Experimente “Que horas são?”. O servidor sintetiza localmente as respostas do notebook e do celular.
+4. A ativação manual seleciona Helena inclusive quando havia uma amostra XTTS ativa. Os perfis cadastrados continuam disponíveis no seletor. Para recuperar a voz anterior, feche o servidor e copie apenas as linhas `HULI_PIPER_MODEL`, `HULI_PIPER_BIN` e `HULI_VOICE_SAMPLE` do backup para o `.env`. Reinicie o servidor.
 
-Use `HULI_PIPER_MODEL=data/vozes/pt_BR-faber-medium.onnx`. Mantenha o `.onnx.json` ao lado. No Ubuntu, use `sudo /opt/huli/.venv/bin/python -m pip install -r /opt/huli/requirements-voz.txt` e `sudo -u huli /opt/huli/.venv/bin/python -m piper.download_voices --download-dir /var/lib/huli/vozes pt_BR-faber-medium`. Aponte para o arquivo absoluto. Reinicie. Com `HULI_VOICE=browser`, a entrada pode usar ditado local e a saída prefere o Piper configurado. Para economizar memória, deixe os campos do Piper e XTTS vazios. Consulte o [Piper](https://github.com/OHF-Voice/piper1-gpl) e a [ficha da voz](https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium).
+No Ubuntu, o complemento `sudo bash deploy/ativar-servidor.sh voz` instala a voz em `/var/lib/huli/vozes`. O atualizador geral e o complemento preservam a seleção de uma voz personalizada. Para configurar Helena manualmente, use `HULI_PIPER_MODEL` com o caminho do arquivo `pt_BR-helena-medium.onnx` e mantenha o arquivo `.onnx.json` ao lado. O modo `HULI_VOICE=browser` permite ditado local e usa o Piper configurado para responder.
 
 **Voz personalizada local.** A integração XTTS usa mais RAM e pode demorar na CPU. Para cada pessoa que autorizar, guarde uma amostra WAV limpa em pasta privada fora da área de trabalho, com nomes separados. O perfil ativo é o caminho da amostra. Revise a licença e obtenha o [XTTS v2](https://huggingface.co/coqui/XTTS-v2) antes de usar. Armazene no mesmo diretório privado `config.json`, `model.pth`, `vocab.json` e `speakers_xtts.pth`. Em um ambiente Python 3.12 separado, instale a distribuição de CPU do PyTorch e as dependências.
 

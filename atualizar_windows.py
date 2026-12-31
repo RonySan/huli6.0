@@ -8,7 +8,7 @@ import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import NamedTemporaryFile
 
 TARGET = Path(r"C:\huli-estudo-v1\huli-estudo-v1")
 SOURCE = Path(__file__).resolve().parent
@@ -87,41 +87,9 @@ def read_env(path, name, default=""):
 
 
 def install_voice(python, target):
-    env = target / ".env"
-    if read_env(env, "HULI_PIPER_MODEL") or read_env(env, "HULI_VOICE_SAMPLE"):
-        return
-    folder = target / "data/vozes"
-    folder.mkdir(parents=True, exist_ok=True)
-    model = "pt_BR-faber-medium"
     subprocess.run(
-        [python, "-m", "pip", "install", "-r", "requirements-voz.txt"], cwd=target, check=True
+        [python, "-I", "instalar_helena.py", "--padrao"], cwd=target, check=True
     )
-    with TemporaryDirectory(dir=folder) as tmp:
-        subprocess.run(
-            [python, "-m", "piper.download_voices", "--download-dir", tmp, model],
-            cwd=target,
-            check=True,
-        )
-        for suffix in (".onnx", ".onnx.json"):
-            name = model + suffix
-            replace_file(Path(tmp) / name, folder / name)
-    # Só ativa a voz depois de produzir um áudio, preservando o token e o modelo do usuário.
-    subprocess.run(
-        [
-            python,
-            "-c",
-            "from dataclasses import replace; from huli.config import load; from huli.voice import LocalVoice; "
-            "LocalVoice(replace(load(),piper_model='data/vozes/pt_BR-faber-medium.onnx')).speak('Olá!')",
-        ],
-        cwd=target,
-        check=True,
-    )
-    value = "HULI_PIPER_MODEL=data/vozes/pt_BR-faber-medium.onnx"
-    lines = env.read_text(encoding="utf-8-sig").splitlines()
-    kept = [line for line in lines if line.partition("=")[0].strip() != "HULI_PIPER_MODEL"]
-    with NamedTemporaryFile("w", encoding="utf-8", dir=target, delete=False) as temp:
-        temp.write("\n".join([*kept, value, ""]))
-    os.replace(temp.name, env)
 
 
 def model_download(target):
