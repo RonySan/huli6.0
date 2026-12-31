@@ -40,6 +40,10 @@ def run(text, memory, now):
     ):
         return None
     expression = (match[1] if match else text).strip().rstrip("?").strip()
+    if match and text.lower().startswith("quanto ") and not re.match(r"[\d(.,+%-]", expression):
+        return None
+    if len(expression)>300:
+        return "Confira a expressão. O limite é de 300 caracteres."
     expression = expression.replace(",", ".").replace("×", "*").replace("÷", "/")
     # Porcentagem vira aritmética comum antes da análise segura (sem eval):
     # "15% de 200" -> "((15/100)*200)"; "15%" sozinho -> "((15)/100)".

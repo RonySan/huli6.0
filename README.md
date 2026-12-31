@@ -1,6 +1,6 @@
-# HULI 6.2 • assistente pessoal em Python
+# HULI 6.3 • assistente pessoal em Python
 
-Projeto educacional 6.2, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
+Projeto educacional 6.3, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
 
 **Ordem de leitura** — veja a árvore, faça o primeiro teste, abra os arquivos Python e siga [o roteiro de estudo](ROTEIRO.md). A [verificação por requisito](VERIFICACAO.md) registra o que foi testado e os limites desta versão.
 
@@ -11,7 +11,63 @@ Projeto educacional 6.2, para uma pessoa e vários aparelhos. O servidor mantém
 3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz Piper quando ainda não há voz neural configurada e adiciona `HULI_PIPER_MODEL` ao `.env` após testá-la. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. A escuta usa o faster-whisper na CPU. O atualizador baixa o modelo multilíngue base (cerca de 148 MB) e seus pacotes. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
 4. Abra **INICIAR_HULI.bat** na pasta de destino, entre com o token de sempre e digite `rotinas`. Para testar as mãos, peça `Crie o arquivo teste.txt com Bom dia`, confira a prévia, aprove e peça `Leia o arquivo teste.txt`. Para receber uma mudança em Python ou `.env`, reinicie o processo do servidor. Uma recarga do Chrome atualiza a interface.
 
-## Primeiros minutos com a 6.2
+## Primeiros minutos com a 6.3
+
+### Usar a memória e a conversa
+
+No modo **Local**, clique em **Geral**, digite um nome como `Obra` e escolha **Abrir**. Converse, depois volte ao mesmo assunto pelo celular. O menu mostra assuntos que têm pelo menos uma troca salva. Assuntos com o mesmo nome reutilizam o histórico. No terminal, digite `/assunto Obra`, `/assuntos` ou `/assunto` para voltar a Geral. Os comandos simples têm registros próprios. Para testar a conversa livre, use o Ollama ligado com o modelo selecionado no arquivo de configuração.
+
+| Experimente em sequência | O que observar |
+| --- | --- |
+| “Moro em Campinas.” → “Na verdade, agora moro em Santos.” → “Onde eu moro?” | A cidade é atualizada no mesmo registro. Confira o ID na aba Memória. |
+| “Me chame de Rô.” → “Qual o meu nome?” | O nome de uso tem prioridade sobre o arquivo de personalidade nas conversas locais. |
+| “Minha esposa se chama Ana.” → “Como se chama minha esposa?” | O modo Local guarda declarações diretas de nome de uso, cidade, esposa, marido, filho ou filha. Há um campo por tipo. Para mais pessoas, use fatos separados com `Guarde:`. |
+| “O portão da obra é azul.” → “Qual era a cor dele?” → “Onde paramos?” | O modelo recebe a conversa deste assunto. A última pergunta exibe até quatro trocas recentes. |
+| “Anote: revisar o portão” → “Transforme essa nota em tarefa” → “Priorize essa tarefa” | A referência ao item dura até 30 minutos, com um único item em foco por assunto. Quando faltar uma referência, use o número exibido na lista. |
+| “Me lembre de ligar para o cliente” → “Amanhã às 9h” → “Adie esse lembrete por 15 minutos” | A pergunta fica pendente em RAM por até cinco minutos no modo Local. Responda na próxima mensagem do mesmo assunto. Diga “cancelar” para descartar. |
+
+Use **Memória** para buscar palavras, escolher o tipo e fixar, corrigir ou apagar um registro. A busca do painel inclui todos os assuntos. Também funcionam `busque nas memórias portão`, `fixe a memória 4`, `memórias fixadas`, `desfixe a memória 4`, `o que você sabe sobre mim?` e `guarde isso`. Este último copia para uma nota a última resposta de conversa gravada no assunto. Os números de exemplo devem ser substituídos pelos IDs reais.
+
+**Privacidade.** Fatos, projetos, preferências e listas são compartilhados pelo proprietário. Cada assunto tem seu histórico de conversas. Os modos Privado e Trabalho dispensam a recuperação automática dessa memória e a gravação de conversas. Comandos explícitos de gravação continuam salvando seus respectivos dados. Trocar o modo limpa a conversa visível. Para reler o histórico, selecione o assunto novamente no modo Local.
+
+**Redação.** Pedidos curtos de escrita ou revisão que a HULI identifica podem passar por uma segunda leitura no Ollama local. Isso aumenta o tempo de espera na CPU. O limite desta etapa é de 1.000 caracteres no pedido e 1.100 no rascunho. Se a revisão falhar, a HULI recupera o primeiro rascunho. Algumas afirmações categóricas sobre estado de produtos, conclusão de serviços ou garantias podem gerar uma pergunta de confirmação. A verificação cobre frases específicas.
+
+**Qualidade.** O modelo pode errar referências ou alterar um detalhe ao reescrever. Confira datas, valores e compromissos antes de usar um rascunho. Se uma resposta ficar vaga, mencione o assunto pelo nome. A etiqueta `regras` indica que os comandos básicos estão disponíveis. Para conversa aberta, confira `HULI_ENGINE=ollama`, abra o Ollama e use `ollama list` para verificar o modelo. O padrão é `qwen3:8b`. Com o servidor em execução, recarregar a página atualiza apenas o navegador.
+
+### As 20 ações novas
+
+Clique em **Ações** para escolher um exemplo. Ajuste o texto, os números e os horários antes de enviar. A lista também aparece ao digitar `ações`. Todos os exemplos funcionam localmente, inclusive com o motor de regras.
+
+| Nº | Ação | Pedido de exemplo |
+| --- | --- | --- |
+| 1 | Criar tarefas em lote | `Crie tarefas: revisar proposta; testar agenda; ligar para o cliente` |
+| 2 | Definir prioridade | `Priorize a tarefa 1` |
+| 3 | Definir prazo | `Prazo da tarefa 1 amanhã às 16:30` |
+| 4 | Reabrir tarefa | `Reabra a tarefa 1` |
+| 5 | Encontrar atrasos | `Tarefas atrasadas` |
+| 6 | Buscar anotações | `Buscar notas sobre portão` |
+| 7 | Editar uma nota | `Edite a nota 2: confirmar orçamento do portão` |
+| 8 | Transformar nota em tarefa | `Transforme a nota 2 em tarefa` |
+| 9 | Consultar sete dias | `Agenda da semana` |
+| 10 | Lembrar por intervalo | `Me lembre daqui a 20 minutos de ligar` |
+| 11 | Adiar um lembrete | `Adie o lembrete 3 por 15 minutos` |
+| 12 | Repetir todos os dias | `Me lembre todo dia às 08:00 de conferir a agenda` |
+| 13 | Adicionar produtos | `Compras: arroz, café e leite` |
+| 14 | Consultar a lista | `Lista de compras` |
+| 15 | Marcar como comprado | `Marque como comprado café` |
+| 16 | Registrar uma despesa | `Gastei R$ 49,90 em mercado` |
+| 17 | Registrar uma entrada | `Recebi R$ 250,00 por serviço` |
+| 18 | Fechar o balanço do mês | `Balanço do mês` |
+| 19 | Controlar o orçamento | `Orçamento do mês: 2.500,00` |
+| 20 | Estornar lançamento | `Estornar lançamento 1` |
+
+- A lista em lote aceita até 20 tarefas. A conversão de uma nota conserva o original e evita criar outra tarefa pendente com texto igual. Use `retire a prioridade da tarefa 1` para voltar à ordem normal.
+- A agenda mostra os sete dias locais a partir de hoje e até 50 compromissos, prazos e lembretes já criados. O prazo de uma tarefa aparece na lista e na semana. Use um lembrete se quiser um aviso. Ao adiar um lembrete vencido, o intervalo começa agora. Cada ID pode gerar só uma tentativa de alerta automático no WhatsApp.
+- O agendador verifica as recorrências a cada 30 segundos. Enquanto o servidor estiver desligado, os dias perdidos se acumulam em um único aviso por recorrência ao voltar. Use `recorrências` e `cancelar recorrência 1`. Os lembretes já emitidos podem ser dispensados normalmente.
+- Em compras use vírgulas para separar os itens. `Comprei café` também marca um produto presente na lista. A comparação ignora acentos e maiúsculas.
+- O controle financeiro é um registro manual local, com valores em centavos e mês do servidor. O balanço totaliza todos os lançamentos ativos do mês e mostra os 15 mais recentes. O limite vale para o mês corrente. O estorno pelo número exclui o lançamento dos totais e mantém a linha para conferência. Estas ações são independentes do orçamento da API e de contas bancárias.
+
+### Conversar por voz
 
 Abra a conversa e clique em **Ativar escuta contínua**. Autorize o microfone e diga **“Huli, que horas são?”**. Em seguida diga **“Que dia é hoje?”**. Após cada resposta a HULI espera mais uma frase por 30 segundos. Diga “pausar” para voltar à espera do nome ou “parar” para desligar durante a conversa. Em espera, use “Huli, parar”. O botão **Desligar microfone** funciona a qualquer momento. A escuta termina ao ocultar a aba, mudar de seção ou sair.
 
@@ -62,7 +118,7 @@ Reinicie. Em **Central**, use **Revisar ativação**, confira na Meta o texto ex
 ## Árvore do projeto
 
 ```text
-HULI-6.2/
+HULI-6.3/
 ├── .env.example
 ├── .gitignore
 ├── ATUALIZAR_HULI.bat
@@ -101,9 +157,11 @@ HULI-6.2/
 │   ├── config.py
 │   ├── connections.py
 │   ├── desktop.py
+│   ├── dialogue.py
 │   ├── hands.py
 │   ├── internet.py
 │   ├── memory.py
+│   ├── recall.py
 │   ├── routines.py
 │   ├── speech.py
 │   ├── voice.py
@@ -112,6 +170,7 @@ HULI-6.2/
 │   ├── brain/
 │   │   ├── __init__.py
 │   │   ├── budget.py
+│   │   ├── context.py
 │   │   ├── engines.py
 │   │   ├── router.py
 │   │   └── transport.py
@@ -119,10 +178,14 @@ HULI-6.2/
 │   │   ├── __init__.py
 │   │   ├── calculator.py
 │   │   ├── clock.py
+│   │   ├── finances.py
 │   │   ├── memories.py
 │   │   ├── notes.py
+│   │   ├── organization.py
 │   │   ├── projects.py
 │   │   ├── reminders.py
+│   │   ├── schedule.py
+│   │   ├── shopping.py
 │   │   ├── router.py
 │   │   └── tasks.py
 │   └── web/
@@ -136,9 +199,11 @@ HULI-6.2/
 └── tests/
     ├── conftest.py
     ├── test_62.py
+    ├── test_actions.py
     ├── test_api.py
     ├── test_brain.py
     ├── test_connections.py
+    ├── test_dialogue.py
     ├── test_hands.py
     ├── test_memory.py
     ├── test_skills.py
@@ -226,7 +291,7 @@ Use os IDs que a sua HULI devolver. Tarefas, notas e lembretes compartilham uma 
 
 **Entrega dos avisos.** Crie um lembrete para dois minutos à frente. Deixe o painel em primeiro plano ou o terminal aberto. Ambos consultam o servidor a cada 15 segundos e mostram avisos vencidos até a dispensa. O navegador tenta ler novos avisos quando a voz está ligada. O terminal emite também um sinal. Sem cliente ativo, o lembrete aguarda a próxima consulta. O sistema operacional pode suspender a aba com a tela bloqueada. Notificação push é uma evolução.
 
-**O que fica no banco.** Um arquivo SQLite atende todos os aparelhos autenticados, com um único perfil. Conversas locais são registradas em pares de pergunta e resposta. Antes de uma geração local, a busca compara palavras, desconsidera acentos e combina até cinco coincidências, duas preferências e até cinco pares de conversa. A busca usa trechos de 600 caracteres das últimas 80 preferências e 150 fatos. A migração automática mantém os registros antigos. Novos pares têm campos próprios para pergunta e resposta, inclusive com várias linhas e rótulos como “Exemplo”. Uma correção afeta o registro indicado. Outras conversas que mencionem o mesmo assunto podem ser apagadas separadamente. Comandos atuam nas tabelas próprias, sem cópia automática no histórico. Apagar memórias preserva tarefas, notas, lembretes, contabilidade e cópias de segurança anteriores.
+**O que fica no banco.** Um arquivo SQLite atende os aparelhos autenticados do mesmo proprietário. A migração guarda conversas antigas em Geral. A busca textual percorre todo o banco com FTS5, quando disponível, ou por varredura. A entrada do modelo recebe até 12 pares recentes, limitados a 7.200 caracteres somados, até três trechos anteriores do assunto e uma seleção de fatos, preferências, itens e projetos. O espaço diminui em pedidos extensos. Uma memória fixada ganha prioridade dentro desses limites. O modelo recebe referências como dados. A busca é por palavras e depende dos termos do pedido. Conversas locais anteriores que mencionem uma informação corrigida podem ser editadas ou apagadas individualmente. A limpeza de memórias cobre fatos, preferências, projetos e histórico, preservando listas, finanças, agenda, recorrências, consumo de API e backups existentes.
 
 ### Mãos fase 1: arquivos e comandos com aprovação
 
@@ -398,12 +463,17 @@ O HTML e seus arquivos estáticos são públicos. Todas as rotas de `/api/`, inc
 
 | Método e rota | Corpo ou parâmetro | Retorno |
 | --- | --- | --- |
+| GET /api/actions | — | Catálogo dos exemplos que o botão Ações usa |
+| GET /api/topics | — | Assuntos com histórico e quantidade de trocas |
+| POST /api/history | `{"topic":"Obra"}` | Até 20 trocas recentes para exibição, limitadas a 64 mil caracteres. Use nome vazio para Geral. |
+| POST /api/memories/search | `{"query":"revisão","kind":"fato","pinned":false}` | Até 20 registros por página. Envie `before` com o último ID para continuar. |
+| PUT /api/memories/4/pin | `{"enabled":true}` | Fixa ou desafixa a memória |
 | GET /api/central | — | Sistemas, amostras e estado dos alertas |
 | PUT /api/monitors | `label`, `url`, `minutes` e `expected` opcional | Configura MEDYNX ou OSSisten |
 | POST /api/transcribe | WAV PCM mono 16 kHz | Apenas transcrição, sem executar a frase |
 | GET /api/health | — | Processo, acesso ao banco, perfil e capacidade de voz. A disponibilidade do Ollama é verificada ao conversar. |
-| POST /api/chat | `{"text":"oi","scope":"local","audio":false}` | `text`, `source` e, quando solicitado, `audio_wav` em base64 ou `audio_warning`. Pode haver `proposal` (créditos) ou `hand_proposal` (mãos). |
-| POST /api/audio | Corpo binário WAV, WebM, MP4, Ogg, FLAC ou MP3 com MIME de áudio. Opções `?scope=private&reply_audio=true` | Transcrição em `transcript`, texto, origem e WAV quando disponível. Aceita só local ou private. |
+| POST /api/chat | `{"text":"oi","scope":"local","topic":"Obra","audio":false}` | `text`, `source` e, quando solicitado, `audio_wav` em base64 ou `audio_warning`. Pode haver `proposal` (créditos) ou `hand_proposal` (mãos). |
+| POST /api/audio | Corpo binário WAV, WebM, MP4, Ogg, FLAC ou MP3 com MIME de áudio. Opções `?scope=local&reply_audio=true&topic=Obra` | Transcrição em `transcript`, texto, origem e WAV quando disponível. Aceita só local ou private. |
 | POST /api/speech | `{"text":"Olá","profile":""}` até 2.000 caracteres | Binário audio/wav do sintetizador instalado |
 | POST /api/decision | `ticket` da proposta e `action` igual a `cancel`, `local` ou `public_work_confirmed` | Decisão única, restrita ao texto revisado |
 | GET /api/hands/pending | — | Pedidos das mãos aguardando aprovação, com a prévia exata |
@@ -622,7 +692,7 @@ Referências — [SQLite em Python](https://docs.python.org/3/library/sqlite3.ht
 
 ## 9. Celular e notebook em casa e na rua
 
-Recomendação para a HULI 6.2 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
+Recomendação para a HULI 6.3 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
 
 1. Instale o [Tailscale no Ubuntu](https://tailscale.com/docs/install/linux) e abra a URL de autenticação exibida por `tailscale up`. No celular e no notebook, instale o aplicativo e entre na mesma rede privada.
 2. No painel do Tailscale, habilite DNS da rede e certificados HTTPS se solicitado. Restrinja o acesso à máquina e à porta HTTPS aos seus dispositivos ou à sua identidade.

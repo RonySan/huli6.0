@@ -18,8 +18,10 @@ from starlette.concurrency import run_in_threadpool
 
 from . import whatsapp
 from .assistant import Assistant
-from .speech import Listener, profiles
+from .dialogue import name_for
 from .hands import HandError
+from .skills.router import ACTIONS
+from .speech import Listener, profiles
 from .voice import LocalVoice, Voice, VoiceError
 
 WEB = Path(__file__).parent / "web"
@@ -45,8 +47,29 @@ class Monitor(BaseModel):
     minutes: int = 15
 
 
+TopicName = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=48, pattern=r"^[^\x00-\x1f]*$")
+]
+
+
+class Topic(BaseModel):
+    topic: TopicName = ""
+
+
+class MemorySearch(BaseModel):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
+    kind: Literal["fato", "preferência", "projeto", "conversa"] | None = None
+    pinned: bool = False
+    before: int | None = None
+
+
+class Pin(BaseModel):
+    enabled: bool
+
+
 class Message(Body):
     scope: Literal["local", "private", "work"] = "local"
+    topic: TopicName = ""
     audio: bool = False
 
 
@@ -138,14 +161,14 @@ def create_app(cfg, voice: Voice | None = None):
         return {
             "ok": True,
             "name": cfg.name,
-            "user": cfg.user,
+            "user": name_for(memory, cfg.user),
             "engine": cfg.engine,
             "voice": cfg.voice,
             "listen": voice.can_listen,
             "speak": voice.can_speak,
             "cloud": cfg.cloud_enabled and cfg.engine != "rules",
             "hands": True,
-            "version": "6.2",
+            "version": "6.3",
             "continuous": listener.ready,
             "profiles": list(profiles(cfg)),
             "internet": cfg.internet,
@@ -165,8 +188,20 @@ def create_app(cfg, voice: Voice | None = None):
 
     @app.post("/api/chat")
     def chat(body: Message):
-        result = assistant.ask(body.text, body.scope)
+        result = assistant.ask(body.text, body.scope, body.topic)
         return with_audio(result) if body.audio else result
+
+    @app.get("/api/actions")
+    def actions():
+        return ACTIONS
+
+    @app.get("/api/topics")
+    def topics():
+        return memory.topics()
+
+    @app.post("/api/history")
+    def history(body: Topic):
+        return memory.history(topic=body.topic, budget=64000, exchanges=20, display=True)
 
     @app.post("/api/decision")
     def decision(body: Decision):
@@ -210,7 +245,10 @@ def create_app(cfg, voice: Voice | None = None):
 
     @app.post("/api/audio")
     async def listen(
-        request: Request, reply_audio: bool = True, scope: Literal["private", "local"] = "private"
+        request: Request,
+        reply_audio: bool = True,
+        scope: Literal["private", "local"] = "private",
+        topic: TopicName = "",
     ):
         if request.headers.get("content-type", "").split(";")[0] not in {
             "audio/wav",
@@ -236,7 +274,7 @@ def create_app(cfg, voice: Voice | None = None):
         else:
             transcript = await run_in_threadpool(voice.listen, data)
         # A voz recebida pelo servidor nunca abre o fluxo de créditos.
-        result = await run_in_threadpool(assistant.ask, transcript, scope)
+        result = await run_in_threadpool(assistant.ask, transcript, scope, topic)
         result["transcript"] = transcript
         return await run_in_threadpool(with_audio, result) if reply_audio else result
 
@@ -259,6 +297,18 @@ def create_app(cfg, voice: Voice | None = None):
         limit: int = Query(50, ge=1, le=100), before: int | None = Query(None, gt=0, le=2**63 - 1)
     ):
         return memory.list(limit, before)
+
+    @app.post("/api/memories/search")
+    def search(body: MemorySearch):
+        if body.before is not None and not 1 <= body.before < 2**63:
+            raise HTTPException(422, "Identificador inválido.")
+        return memory.list(20, body.before, body.query, body.kind, body.pinned)
+
+    @app.put("/api/memories/{ident}/pin")
+    def pin(ident: Ident, body: Pin):
+        if not memory.pin(ident, body.enabled):
+            raise HTTPException(404, "Memória não encontrada.")
+        return {"ok": True}
 
     @app.patch("/api/memories/{ident}")
     def correct(ident: Ident, body: Body):

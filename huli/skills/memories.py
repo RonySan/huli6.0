@@ -4,7 +4,8 @@ NAME = "memória"
 DESCRIPTION = "Guardar fatos e preferências, consultar, corrigir ou excluir registros"
 EXAMPLE = (
     "Guarde: estudo Python • prefiro: respostas curtas • memórias • "
-    "corrigir memória 1: estudo SQL • apagar memória 1"
+    "corrigir memória 1: estudo SQL • apagar memória 1 • onde paramos? • "
+    "fixe a memória 2 • busque nas memórias café • o que você sabe sobre mim?"
 )
 
 

@@ -120,3 +120,41 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto;p
   .options {flex-wrap:wrap}
   #welcome .orb {width:82px;height:82px}
 }
+
+.chatbar, .chatbar button, #filters, #newTopic, #recent button {
+  display:flex; align-items:center; gap:8px
+}
+.chatbar {justify-content:space-between;padding-top:10px}
+.chatbar button {color:var(--mint);padding:.48rem .65rem;background:#14272d}
+.chatbar button:disabled {cursor:default}
+.chatbar svg {width:18px;height:18px;flex:none}
+#topics {min-width:0}
+#topicName {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#filters {margin-top:20px;flex-wrap:wrap}
+#search,#topicInput,#filters select {background:var(--panel);border:1px solid #354557;padding:10px;border-radius:12px}
+#search,#topicInput {flex:1;min-width:0}
+#filters label {font-size:.88rem;padding:8px}
+#filters select option {color:var(--light)}
+#newTopic {margin:10px 0}
+#choices h3 {color:var(--mint);text-transform:capitalize;font-size:.93rem;margin:20px 0 4px}
+#choices button,#recent button {padding:12px 6px;text-align:left;width:100%;border-bottom:1px solid var(--line);border-radius:0}
+#recent button {justify-content:space-between;overflow-wrap:anywhere}
+#recent small {flex:none}
+#choices small {display:block;margin-top:4px;font-size:.84rem}
+#choices button:hover,#recent button:hover {background:#1c303a}
+dialog .heading h2 {margin:0}
+dialog .heading button {font-size:1.4rem;line-height:1}
+dialog p {font-size:.9rem}
+.entry button[aria-pressed=true] {color:var(--mint)}
+@media(max-width:620px){
+  #search {flex-basis:100%}
+  #filters {gap:4px}
+  #filters label {padding:4px}
+  #filters select, #filters button {padding:9px 8px;font-size:.8rem}
+  #profile {max-width:48%}
+  #welcome {padding:8px 0}
+}
+@media(max-height:740px) {
+  #welcome .orb {display:none}
+  .suggestions {margin-top:12px}
+}

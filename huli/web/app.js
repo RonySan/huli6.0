@@ -7,6 +7,7 @@ const status = text => $("status").textContent = text;
 let token = "", info, voice, busy = false, listening = false, before = null;
 let knownAlerts = new Set();
 let handOpen = false, continuous, loadCentral;
+let topic = "", memoryRequest = 0;
 
 for (const wave of document.querySelectorAll(".wave")) {
   for (let i = 0; i < 9; i++) wave.append(document.createElement("i"));
@@ -47,6 +48,7 @@ $("access").onsubmit = async event => {
     $("workspace").hidden = false;
     $("brand").textContent = info.name;
     $("greeting").textContent = "Olá, " + info.user + "!";
+    $("topicName").textContent = "Geral";
     document.title = info.name;
     $("scope").querySelector('[value="work"]').disabled = !info.cloud;
     voice = new Voice(info, api, status, active => {
@@ -140,6 +142,7 @@ async function send(payload, audio = false, dictated = false) {
   if (busy || handOpen || !payload) return;
   if (!dictated && continuous.active) continuous.stop();
   busy = true;
+  $("topics").disabled = $("actions").disabled = $("scope").disabled = true;
   voice.stop();
   $("mic").disabled = $("send").disabled = true;
   status(audio ? "Transcrevendo no servidor…" : "Processando…");
@@ -147,12 +150,13 @@ async function send(payload, audio = false, dictated = false) {
     let result;
     const voiceScope = $("scope").value === "local" ? "local" : "private";
     if (audio) {
-      result = await api("audio?reply_audio=false&scope=" + voiceScope, payload);
+      result = await api("audio?reply_audio=false&scope=" + voiceScope +
+        (voiceScope === "local" ? "&topic=" + encodeURIComponent(topic) : ""), payload);
       message(result.transcript);
     } else {
       message(payload);
       const scope = dictated ? voiceScope : $("scope").value;
-      result = await api("chat", {text: payload, scope});
+      result = await api("chat", {text: payload, scope, topic: scope === "local" ? topic : ""});
     }
     if (result.proposal) result = await review(result.proposal);
     while (result.hand_proposal) result = await handReview(result.hand_proposal);
@@ -167,6 +171,9 @@ async function send(payload, audio = false, dictated = false) {
     status(error.message);
   } finally {
     busy = false;
+    $("scope").disabled = continuous.active || listening;
+    $("topics").disabled = $("scope").value !== "local";
+    $("actions").disabled = false;
     $("mic").disabled = continuous.active;
     $("send").disabled = listening;
   }
@@ -224,9 +231,9 @@ for (const button of document.querySelectorAll(".suggestions button")) {
 
 async function poll() {
   try {
-    if (!busy && !handOpen && !continuous.active) {
+    if (!busy && !handOpen && !continuous.active && !document.querySelector("dialog[open]")) {
       const pending = await api("hands/pending");
-      if (pending.length && !busy && !handOpen && !continuous.active) {
+      if (pending.length && !busy && !handOpen && !continuous.active && !document.querySelector("dialog[open]")) {
         let result = await handReview(pending[0]);
         while (result.hand_proposal) result = await handReview(result.hand_proposal);
         message(result.text, result.source);
@@ -260,13 +267,20 @@ async function poll() {
 }
 
 async function memories(append = false) {
-  const rows = await api("memories?limit=20" + (append && before ? "&before=" + before : ""));
+  const request = ++memoryRequest;
+  const rows = await api("memories/search", {
+    query: $("search").value, kind: $("kind").value || null,
+    pinned: $("onlyPins").checked, before: append ? before : null
+  });
+  if (request !== memoryRequest) return;
   if (!append) $("entries").replaceChildren();
-  if (!rows.length && !append) $("entries").append(element("p", "Nenhuma memória salva."));
+  if (!rows.length && !append) $("entries").append(element("p", "Nenhuma memória encontrada."));
   for (const row of rows) {
     const entry = document.createElement("div");
     entry.className = "entry";
-    entry.append(element("small", row.kind + " · " + new Date(row.created).toLocaleString("pt-BR")));
+    const group = row.kind === "conversa" ? " · " + (row.topic || "Geral") : "";
+    entry.append(element("small", "#" + row.id + " · " + row.kind + group + " · " +
+      new Date(row.created).toLocaleString("pt-BR")));
     entry.append(element("p", row.text));
     const edit = element("button", "Editar");
     edit.onclick = async () => {
@@ -286,13 +300,31 @@ async function memories(append = false) {
         status("Memória apagada.");
       } catch (error) { status(error.message); }
     };
-    entry.append(edit, del);
+    const pin = element("button", row.pinned ? "Desafixar" : "Fixar");
+    pin.setAttribute("aria-pressed", String(Boolean(row.pinned)));
+    pin.onclick = async () => {
+      try {
+        await api("memories/" + row.id + "/pin", {enabled: !row.pinned}, "PUT");
+        await memories();
+      } catch (error) { status(error.message); }
+    };
+    entry.append(pin, edit, del);
     $("entries").append(entry);
   }
   before = rows.at(-1)?.id;
   $("more").hidden = rows.length < 20;
 }
 $("more").onclick = () => memories(true).catch(error => status(error.message));
+$("filters").onsubmit = event => {
+  event.preventDefault();
+  memories().catch(error => status(error.message));
+};
+for (const field of ["kind", "onlyPins", "search"]) {
+  $(field).oninput = () => {
+    $("more").hidden = true;
+    if (field !== "search" || !$("search").value) $("filters").requestSubmit();
+  };
+}
 
 async function usage() {
   const data = await api("usage");
@@ -326,3 +358,102 @@ for (const button of document.querySelectorAll("nav button")) {
     } catch (error) { status(error.message); }
   };
 }
+
+// O assunto viaja com cada mensagem. Trocar de tela em outro aparelho não muda este chat.
+function resetChat() {
+  voice.stop();
+  for (const item of $("stream").querySelectorAll("article")) item.remove();
+  $("welcome").hidden = false;
+  $("input").value = "";
+  $("input").style.height = "";
+}
+
+$("scope").onchange = () => {
+  const local = $("scope").value === "local";
+  $("topics").disabled = !local;
+  $("topicName").textContent = local ? topic || "Geral" : "Sem histórico";
+  resetChat();
+};
+
+for (const button of document.querySelectorAll("[data-close]")) {
+  button.onclick = () => button.closest("dialog").close();
+}
+
+async function switchTopic(name) {
+  if (busy || handOpen || listening || $("scope").value !== "local") return;
+  const dialog = $("threads");
+  try {
+    const history = await api("history", {topic: name});
+    if (!dialog.open) return;
+    topic = name;
+    resetChat();
+    $("topicName").textContent = topic || "Geral";
+    for (const turn of history) {
+      message(turn.content, turn.role === "assistant" ? "histórico" : "");
+    }
+    dialog.close();
+    $("stream").scrollTop = $("stream").scrollHeight;
+    $("input").focus();
+  } catch (error) {
+    dialog.close();
+    status(error.message);
+  }
+}
+
+$("newTopic").onsubmit = event => {
+  event.preventDefault();
+  const value = $("topicInput").value.trim();
+  if (value) switchTopic(value.toLowerCase() === "geral" ? "" : value);
+};
+
+$("topics").onclick = async () => {
+  if (busy || listening || handOpen) return;
+  if (continuous.active) continuous.stop();
+  voice.stop();
+  $("recent").replaceChildren();
+  $("topicInput").value = "";
+  $("threads").showModal();
+  try {
+    const list = await api("topics");
+    if (!list.some(row => !row.topic)) list.unshift({topic: "", turns: 0});
+    for (const row of list) {
+      const item = element("button", row.topic || "Geral");
+      item.append(element("small", row.turns + (row.turns === 1 ? " troca" : " trocas")));
+      item.onclick = () => switchTopic(row.topic);
+      $("recent").append(item);
+    }
+  } catch (error) {
+    $("threads").close();
+    status(error.message);
+  }
+};
+
+$("actions").onclick = async () => {
+  if (busy || listening || handOpen) return;
+  if (continuous.active) continuous.stop();
+  voice.stop();
+  $("catalog").showModal();
+  $("choices").replaceChildren();
+  try {
+    let group;
+    for (const action of await api("actions")) {
+      if (group !== action.group) {
+        group = action.group;
+        $("choices").append(element("h3", group));
+      }
+      const item = element("button", action.name);
+      item.append(element("small", action.example));
+      item.onclick = () => {
+        $("catalog").close();
+        $("input").value = action.example;
+        $("input").dispatchEvent(new Event("input"));
+        $("input").focus();
+        $("input").select();
+      };
+      $("choices").append(item);
+    }
+  } catch (error) {
+    $("catalog").close();
+    status(error.message);
+  }
+};

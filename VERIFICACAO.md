@@ -1,10 +1,22 @@
-# Autoverificação da HULI 6.2
+# Autoverificação da HULI 6.3
 
 Esta matriz liga os requisitos ao código entregue. Os testes foram executados em Linux com Python 3.12. O objetivo é distinguir o comportamento observado das partes que ainda dependem dos seus aparelhos e das suas contas.
 
-## Testes da HULI 6.2
+## Testes da HULI 6.3
 
-A suíte passou em Linux com Python 3.12 e avisos tratados como erros. Foram 92 testes, incluindo 15 novos casos. A suíte pode pular casos dependentes de FFmpeg ou da criação de links simbólicos no Windows.
+A suíte passou em Linux com Python 3.12 e avisos tratados como erros. Foram 139 testes, incluindo 47 casos adicionais sobre a 6.2. A suíte pode pular casos dependentes de FFmpeg ou da criação de links simbólicos no Windows.
+
+| Recurso | Como foi verificado |
+| --- | --- |
+| 20 ações novas | Os exemplos da API foram exercitados por `tests/test_actions.py`. A suíte verifica efeitos no banco, transição de mês, duplicatas, adiamento e recorrência após reinício. |
+| Memória e contexto | `tests/test_dialogue.py` cobre um fato antigo seguido por três mil registros, edição, exclusão, fixação, busca alternativa, recuperação por assunto, perfil compartilhado e privacidade. |
+| Conversa livre | Ensaio com Qwen3 8B local em CPU. O modelo retomou o local onde um cachorro dormia depois de 16 trocas intermediárias, reconheceu a mudança de cidade e tratou a pergunta em outro assunto sem recuperar o nome do cachorro. Em um rascunho sobre embalagem danificada o modelo presumiu que o conteúdo estava intacto. Adicionamos uma verificação de algumas afirmações e um teste de regressão para pedir confirmação. A qualidade de cada resposta varia. |
+| Painel e terminal | Chrome Headless em 360, 390 e 1.280 pixels. Abertura de conversa iniciada pelo terminal, catálogo com 20 exemplos, conversão de nota em tarefa, prioridade, pesquisa, fixação e troca de modo. |
+| Atualização | Simulação do caminho Windows em Linux, com dados gerados pela 6.2 e pacote 6.3 extraído. O ensaio verifica configuração, perfil, token, arquivo de backup, dados antigos e integridade da cópia. |
+
+### Recursos trazidos da 6.2
+
+Os ensaios físicos ou simulados de voz e serviços da versão anterior estão descritos abaixo. A suíte automatizada foi executada novamente na 6.3.
 
 | Recurso | Como foi verificado |
 | --- | --- |

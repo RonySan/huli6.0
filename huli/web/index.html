@@ -33,6 +33,17 @@
     </header>
     <div id="alerts" aria-live="polite"></div>
     <section id="chat" class="page">
+      <div class="chatbar">
+        <button id="topics" aria-haspopup="dialog" title="Escolher assunto ou recuperar histórico">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h6M12 7v5l3 2"/></svg>
+          <span id="topicName">Geral</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button id="actions" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+          Ações
+        </button>
+      </div>
       <div id="stream" role="log" aria-label="Mensagens">
         <div id="welcome">
           <div class="orb" aria-hidden="true"><div class="wave"></div></div>
@@ -40,13 +51,13 @@
           <p>Como posso ajudar?</p>
           <div class="suggestions">
             <button>Minhas tarefas</button>
-            <button>Que horas são?</button>
-            <button>Ajuda</button>
+            <button>Onde paramos?</button>
+            <button>Agenda da semana</button>
             <button>Meus projetos</button>
-            <button>Rotinas</button>
+            <button>Lista de compras</button>
             <button>Resumo do dia</button>
             <button>MEDYNX está no ar?</button>
-            <button>Listar programas</button>
+            <button>O que você sabe sobre mim?</button>
           </div>
         </div>
       </div>
@@ -86,7 +97,16 @@
     </section>
     <section id="memories" class="page pane" hidden>
       <h1>Memória</h1>
-      <p>Projetos, fatos, preferências e conversas dos seus dispositivos.</p>
+      <form id="filters">
+        <input id="search" type="search" aria-label="Buscar na memória" placeholder="Buscar na memória" maxlength="120">
+        <select id="kind" aria-label="Tipo de memória">
+          <option value="">Todos os tipos</option><option value="fato">Fatos</option>
+          <option value="preferência">Preferências</option><option value="projeto">Projetos</option>
+          <option value="conversa">Conversas</option>
+        </select>
+        <label><input type="checkbox" id="onlyPins"> Fixadas</label>
+        <button class="primary">Buscar</button>
+      </form>
       <div id="entries"></div>
       <button id="more" hidden>Ver anteriores</button>
     </section>
@@ -98,6 +118,20 @@
     </section>
     <div id="status" role="status"></div>
   </main>
+  <dialog id="catalog">
+    <div class="heading"><h2>20 ações do dia a dia</h2><button data-close aria-label="Fechar">×</button></div>
+    <p>Escolha um exemplo, ajuste os dados e envie.</p>
+    <div id="choices"></div>
+  </dialog>
+  <dialog id="threads">
+    <div class="heading"><h2>Conversas</h2><button data-close aria-label="Fechar">×</button></div>
+    <form id="newTopic">
+      <input id="topicInput" placeholder="Nome do assunto" aria-label="Nome do assunto" maxlength="48" required>
+      <button class="primary">Abrir</button>
+    </form>
+    <p>O histórico fica separado por assunto. Fatos e preferências são compartilhados.</p>
+    <div id="recent"></div>
+  </dialog>
   <dialog id="review">
     <h2>Usar créditos da OpenAI?</h2>
     <p id="estimate"></p>

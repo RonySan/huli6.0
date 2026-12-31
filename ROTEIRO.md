@@ -1,4 +1,4 @@
-# Como estudar a HULI 6.2
+# Como estudar a HULI 6.3
 
 Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para criar o banco de treino, defina `HULI_DB=data/estudo.sqlite3` e reinicie. Abra o servidor em uma janela e o terminal em outra. A cada etapa, faça uma mudança pequena, execute os testes e observe o que realmente mudou.
 
@@ -16,7 +16,7 @@ Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para
 
 1. A mesma rota recebe a mensagem. Nenhuma ferramenta a reconhece.
 2. Em Local, o roteador escolhe o Ollama. A função `context` seleciona informações pertinentes do banco. O motor transforma o pedido em mensagens para o modelo instalado.
-3. Se o modelo falhar, entram as regras e uma indicação de como recuperar a conexão. Se o modo for Local, o par pergunta e resposta fica disponível no histórico.
+3. Se o modelo falhar, entram as regras e uma indicação de como recuperar a conexão. As respostas de indisponibilidade ficam fora do histórico.
 4. Em Trabalho, uma tarefa pública elegível pode abrir uma revisão. O primeiro pedido só gera uma proposta. A confirmação usa outra rota e a reserva mensal acontece antes da chamada externa. A voz segue exclusivamente os caminhos locais.
 
 **Para observar a diferença**, abra as ferramentas do navegador em Rede, filtre por `/api/` e compare a aba de resposta dos dois pedidos. O cabeçalho de autenticação é confidencial. Ao compartilhar uma captura, use apenas a parte da resposta que você quer mostrar.
@@ -53,8 +53,8 @@ Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para
 | `huli/skills/router.py` | Percorre a tupla de ferramentas, coleta a primeira resposta e gera ajuda com os metadados. | Adicione o conversor de minutos da seção 10 do README. |
 | `huli/skills/clock.py` | Recebe um horário já convertido e forma a resposta em português. | Adicione “que dia será amanhã?” e teste a passagem de dezembro para janeiro. |
 | `huli/skills/reminders.py` | Interpreta datas, converte a hora para UTC e grava o aviso no banco. Os clientes consultam os vencidos. | Teste 23h59, um horário passado e uma data inválida. Planeje repetição semanal sem duplicar avisos. |
-| `huli/skills/tasks.py` | Cria e conclui itens do tipo tarefa. | Adicione prioridade e planeje como ler linhas antigas sem essa coluna. |
-| `huli/skills/notes.py` | Salva e remove textos identificados como notas. | Adicione busca por palavra com uma consulta parametrizada. |
+| `huli/skills/tasks.py` | Cria e conclui itens do tipo tarefa. | Compare a ordem antes e depois de priorizar uma tarefa. |
+| `huli/skills/notes.py` | Salva e remove textos identificados como notas. | Acompanhe a busca por palavra no módulo de organização. |
 | `huli/skills/calculator.py` | Converte a expressão em árvore sintática e percorre apenas nós autorizados. Usa números decimais. | Inspecione a árvore de `2 + 3 * 4`. Teste a rejeição de funções e de expoentes. |
 | `huli/skills/memories.py` | Permite gerir fatos, preferências e histórico por frases. O painel usa as rotas HTTP para os mesmos registros. | Corrija um fato no terminal e recarregue a aba Memória. Depois teste uma consulta a um ID inexistente. |
 
@@ -110,7 +110,7 @@ Construa uma ferramenta de controle de manutenção. Comece com “abrir OS: rev
 | `deploy/instalar-ubuntu.sh` | Instala o código e registra a unidade systemd. | Confirme o diretório gravável da conta de serviço e o acesso privado pelo celular. |
 | `tests/test_upgrade.py` e `tests/test_connections.py` | Exercitam migração, integrações, aprovação e privacidade. | Substitua as respostas simuladas por novas amostras públicas de teste. |
 
-## Laboratório 6.2
+## Laboratório de voz e monitoramento
 
 | Componente | Como funciona | Experimento |
 | --- | --- | --- |
@@ -121,3 +121,22 @@ Construa uma ferramenta de controle de manutenção. Comece com “abrir OS: rev
 | `routines.py` e `central.js` | Armazenam e apresentam o resultado periódico dos dois sistemas | Mude o texto esperado e confira o histórico |
 | `alerts.py` e `accounts.py` | Guardam a autorização e registram as tentativas de entrega | Simule um erro da Meta nos testes e verifique que o envio não é repetido |
 | `deploy/ativar-servidor.sh` | Configura os complementos do Ubuntu | Confira a unidade, os caminhos e a VPN antes de migrar |
+
+## Laboratório de conversa e memória • 6.3
+
+Comece com `python -m pytest tests/test_dialogue.py tests/test_actions.py -q` dentro do ambiente virtual. Abra dois assuntos em janelas diferentes, salve um fato e observe quais informações atravessam a mudança de assunto.
+
+| Módulo | O que faz | Experimento |
+| --- | --- | --- |
+| `huli/memory.py` | Migra o SQLite, guarda o perfil por chave, os pares de conversa por assunto, os itens e o livro-caixa. | Corrija uma cidade, feche o servidor e verifique o ID ao voltar. |
+| `huli/recall.py` | Atualiza o índice FTS5 por gatilhos e usa busca alternativa quando a extensão está indisponível. | Pesquise “portao”, edite a memória para “janela” e pesquise de novo. |
+| `huli/dialogue.py` | Entende declarações curtas, referências a itens, fixação e pedidos de retomada. | Compare “priorize essa tarefa” logo após criá-la e após mudar de assunto. |
+| `huli/brain/context.py` | Seleciona histórico e trechos antigos e prepara as instruções em português. | Diminua o limite de caracteres numa cópia de teste. Inspecione as mensagens enviadas ao modelo simulado. |
+| `huli/brain/engines.py` | Chama o modelo local e revisa rascunhos curtos. | Interrompa a etapa de revisão em um teste. Confira se a primeira resposta foi preservada. |
+| `huli/skills/organization.py` | Integra os prazos e a prioridade das tarefas à consulta de sete dias. | Teste uma semana entre dois anos e confira o fuso. |
+| `huli/skills/schedule.py` e `huli/routines.py` | Controlam pedidos de horário, adiam avisos e geram lembretes diários no servidor. | Simule uma parada de três dias e confira a quantidade de avisos. |
+| `huli/skills/shopping.py` | Evita repetir produtos pela comparação dos nomes sem acentos. | Experimente “café” e “cafe” na mesma lista. |
+| `huli/skills/finances.py` | Converte reais em centavos, soma o mês, mantém estornos e calcula o valor disponível. | Compare um lançamento de R$ 0,01 com o orçamento já esgotado. |
+| `huli/api.py`, `huli/web/app.js` e `terminal.py` | Transportam o assunto selecionado e permitem usar a mesma conversa em vários dispositivos. | Comece no terminal com `/assunto Obra` e retome pelo botão Geral no navegador. |
+
+Ao criar outras ações, registre o módulo em `NEW_SKILLS` se quiser incluí-lo no catálogo. A lista `ACTIONS` de cada módulo fornece o nome e o exemplo editável. Atualize a contagem no painel e cubra o resultado efetivo do comando nos testes.

@@ -52,7 +52,10 @@ def main():
             raise RuntimeError("Servidor indisponível. Confira o endereço e a conexão.") from None
 
     info = api("health")
-    print(f"{info['name']} · /privado texto · /trabalho texto · /uso · ajuda · sair")
+    print(
+        f"{info['name']} · /assunto nome · /assuntos · /privado texto · /trabalho texto · /uso · ajuda · sair"
+    )
+    topic = ""
     stop = threading.Event()
 
     def alerts():
@@ -83,12 +86,24 @@ def main():
                 if text == "/uso":
                     print(api("usage"))
                     continue
+                if text == "/assuntos":
+                    for item in api("topics"):
+                        print(item["topic"] or "Geral", "·", item["turns"], "trocas")
+                    continue
+                if text == "/assunto" or text.startswith("/assunto "):
+                    choice = text.removeprefix("/assunto").strip()
+                    if len(choice) > 48:
+                        print("Use até 48 caracteres.")
+                        continue
+                    topic = "" if choice.lower() == "geral" else choice
+                    print("Assunto atual", topic or "Geral")
+                    continue
                 scope = "local"
                 for prefix, mode in (("/privado ", "private"), ("/trabalho ", "work")):
                     if text.startswith(prefix):
                         text, scope = text[len(prefix) :], mode
                         break
-                result = api("chat", {"text": text, "scope": scope})
+                result = api("chat", {"text": text, "scope": scope, "topic": topic})
                 if "proposal" in result:
                     proposal = result["proposal"]
                     print(result["text"], proposal["model"], f"US$ {proposal['reserve_usd']:.6f}")

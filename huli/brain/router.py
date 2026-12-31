@@ -37,22 +37,22 @@ def eligible(text, cfg, scope):
 class Router:
     def __init__(self, cfg, memory):
         self.cfg = cfg
-        self.rules: Engine = Rules(cfg)
+        self.rules: Engine = Rules(cfg, memory)
         self.local: Engine = Ollama(cfg, memory)
         self.budget = Budget(cfg, memory)
         self.cloud: Engine = OpenAI(cfg, self.budget)
         self.pending = {}
         self.lock = threading.Lock()
 
-    def local_answer(self, text, hands=None):
+    def local_answer(self, text, hands=None, topic=None):
         """Devolve (origem, resposta, proposta_das_mãos_ou_None)."""
         if self.cfg.engine == "rules":
-            return "regras", self.rules.answer(text)[0], None
+            return "regras", self.rules.answer(text, topic)[0], None
         try:
-            answer, proposal = self.local.answer(text, hands)
+            answer, proposal = self.local.answer(text, hands, topic)
             return "ollama", answer, proposal
         except EngineError as exc:
-            return "regras", f"{exc}\n{self.rules.answer(text)[0]}", None
+            return "regras", f"{exc}\n{self.rules.answer(text, topic)[0]}", None
 
     def continue_after_tool(self, context, tool, result, hands):
         answer, proposal = self.local.continue_after_tool(context, tool, result, hands)

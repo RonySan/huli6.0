@@ -2,9 +2,10 @@
 
 import re
 import sqlite3
-import unicodedata
 from contextlib import contextmanager
 from datetime import UTC, datetime
+
+from . import recall
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS memory (
@@ -19,6 +20,22 @@ CREATE TABLE IF NOT EXISTS usage (
     id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL, micros INTEGER NOT NULL,
     status TEXT NOT NULL, model TEXT NOT NULL, input_tokens INTEGER, output_tokens INTEGER
 );
+CREATE TABLE IF NOT EXISTS ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL, cents INTEGER NOT NULL,
+    description TEXT NOT NULL, created TEXT NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ledger_month ON ledger(month,cancelled);
+CREATE TABLE IF NOT EXISTS limits_monthly (month TEXT PRIMARY KEY, cents INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS recurring (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, clock TEXT NOT NULL,
+    next_due TEXT NOT NULL, UNIQUE(text, clock)
+);
+CREATE TABLE IF NOT EXISTS focus_memory (
+    topic TEXT PRIMARY KEY, record INTEGER NOT NULL, expires TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS focus_item (
+    topic TEXT PRIMARY KEY, item INTEGER NOT NULL, expires TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS memory_kind ON memory(kind, id);
 CREATE INDEX IF NOT EXISTS usage_month ON usage(month);
 CREATE INDEX IF NOT EXISTS item_status ON items(kind, done, due);
@@ -26,20 +43,7 @@ CREATE INDEX IF NOT EXISTS item_status ON items(kind, done, due);
 
 
 def words(text):
-    normalized = unicodedata.normalize("NFKD", text.casefold())
-    plain = "".join(c for c in normalized if not unicodedata.combining(c))
-    return set(re.findall(r"\b[a-z0-9]{3,}\b", plain)) - {
-        "como",
-        "sobre",
-        "qual",
-        "para",
-        "que",
-        "com",
-        "uma",
-        "isso",
-        "tem",
-        "mais",
-    }
+    return set(recall.terms(text))
 
 
 class Memory:
@@ -52,9 +56,21 @@ class Memory:
             # Migração in situ, inclusive para uma base copiada do notebook.
             db.execute("BEGIN IMMEDIATE")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(memory)")}
-            for field in ("question", "answer"):
+            for field, spec in {
+                "question": "TEXT",
+                "answer": "TEXT",
+                "slot": "TEXT",
+                "pinned": "INTEGER NOT NULL DEFAULT 0",
+                "topic": "TEXT NOT NULL DEFAULT ''",
+            }.items():
                 if field not in columns:
-                    db.execute(f"ALTER TABLE memory ADD COLUMN {field} TEXT")
+                    db.execute(f"ALTER TABLE memory ADD COLUMN {field} {spec}")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS profile_key ON memory(slot)")
+            db.execute("CREATE INDEX IF NOT EXISTS topic_idx ON memory(kind,topic,id)")
+            item_columns = {row["name"] for row in db.execute("PRAGMA table_info(items)")}
+            if "priority" not in item_columns:
+                db.execute("ALTER TABLE items ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+            self.indexed = recall.prepare(db)
 
     @contextmanager
     def connect(self):
@@ -74,34 +90,66 @@ class Memory:
                 (kind, text, datetime.now(UTC).isoformat()),
             ).lastrowid
 
-    def exchange(self, question, name, answer):
+    def exchange(self, question, name, answer, topic=""):
         # A representação legível continua compatível com a tela de memórias.
         display = f"Usuário: {question}\n{name}: {answer}"
         with self.connect() as db:
+            db.execute("DELETE FROM focus_memory WHERE topic=?", (topic,))
             db.execute(
-                "INSERT INTO memory(kind,text,created,question,answer) VALUES ('conversa',?,?,?,?)",
-                (display, datetime.now(UTC).isoformat(), question, answer),
+                "INSERT INTO memory(kind,text,created,question,answer,topic) VALUES ('conversa',?,?,?,?,?)",
+                (display, datetime.now(UTC).isoformat(), question, answer, topic),
             )
 
-    def list(self, limit=50, before=None):
+    def list(self, limit=50, before=None, query="", kind=None, pinned=False):
+        return recall.search(
+            self, query, before=before, limit=limit, kind=kind, pinned=pinned, all_terms=True
+        )
+
+    def pin(self, ident, enabled):
         with self.connect() as db:
-            rows = db.execute(
-                "SELECT id,kind,text,created FROM memory WHERE (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
-                (before, before, limit),
+            return bool(
+                db.execute("UPDATE memory SET pinned=? WHERE id=?", (enabled, ident)).rowcount
             )
+
+    def set_profile(self, slot, text):
+        # Uma chave por atributo. A correção mantém o ID, inclusive com dois clientes.
+        with self.connect() as db:
+            db.execute(
+                """INSERT INTO memory(kind,text,created,slot) VALUES('fato',?,?,?)
+                ON CONFLICT(slot) DO UPDATE SET text=excluded.text,created=excluded.created""",
+                (text, datetime.now(UTC).isoformat(), slot),
+            )
+            return db.execute("SELECT id FROM memory WHERE slot=?", (slot,)).fetchone()[0]
+
+    def profile(self, slot):
+        with self.connect() as db:
+            row = db.execute("SELECT text FROM memory WHERE slot=?", (slot,)).fetchone()
+            return row[0] if row else ""
+
+    def topics(self):
+        with self.connect() as db:
+            rows = db.execute("""SELECT topic, count(*) AS turns, max(id) AS latest FROM memory
+                WHERE kind='conversa' GROUP BY topic ORDER BY latest DESC""")
             return [dict(row) for row in rows]
 
     def correct(self, ident, text):
         with self.connect() as db:
-            return bool(db.execute("UPDATE memory SET text=?,question=NULL,answer=NULL WHERE id=?", (text, ident)).rowcount)
+            return bool(
+                db.execute(
+                    "UPDATE memory SET text=?,question=NULL,answer=NULL WHERE id=?", (text, ident)
+                ).rowcount
+            )
 
     def delete(self, ident=None):
         with self.connect() as db:
             if ident is None:
+                db.execute("DELETE FROM focus_item")
+                db.execute("DELETE FROM focus_memory")
                 return db.execute("DELETE FROM memory").rowcount
+            db.execute("DELETE FROM focus_memory WHERE record=?", (ident,))
             return db.execute("DELETE FROM memory WHERE id=?", (ident,)).rowcount
 
-    def history(self, exchanges=5):
+    def history(self, exchanges=12, topic="", budget=7000, display=False):
         """Últimas trocas como mensagens de conversa, para o motor local.
 
         Só entram conversas gravadas no modo local (o Assistant não grava
@@ -109,11 +157,11 @@ class Memory:
         """
         with self.connect() as db:
             rows = db.execute(
-                "SELECT text,question,answer FROM memory WHERE kind='conversa' ORDER BY id DESC LIMIT ?",
-                (exchanges,),
+                "SELECT text,question,answer FROM memory WHERE kind='conversa' AND topic=? ORDER BY id DESC LIMIT ?",
+                (topic, exchanges),
             ).fetchall()
         messages = []
-        for row in reversed(rows):
+        for row in rows:
             question, answer = row["question"], row["answer"]
             if question is None:
                 # Importação de textos antigos ou editados. Priorize o rótulo conhecido.
@@ -126,33 +174,22 @@ class Memory:
                     if not match:
                         continue
                     question, answer = match.groups()
-            messages.append({"role": "user", "content": question[:1000]})
-            messages.append({"role": "assistant", "content": answer[:1000]})
+            if not question or not answer:
+                continue
+            # A troca mais recente recebe mais espaço para uma continuação ou revisão.
+            cap = budget if display else min(4400 if not messages else 1600, budget)
+            q = question[: max(cap // 2, cap - len(answer))]
+            a = answer[: cap - len(q)]
+            if not a:
+                break
+            messages[0:0] = [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+            budget -= len(q) + len(a)
+            if budget < 200:
+                break
         return messages
 
     def context(self, query):
-        # Busca lexical simples e limitada. Apenas o motor local usa este resultado.
-        # Fatos e preferências vão no prompt de sistema; a conversa recente
-        # vai como histórico de verdade (history), não misturada aqui.
-        with self.connect() as db:
-            rows = []
-            for kind, limit in (("preferência", 80), ("fato", 150)):
-                rows.extend(
-                    db.execute(
-                        """SELECT id, kind, substr(text,1,600) AS text FROM memory
-                       WHERE kind=? ORDER BY id DESC LIMIT ?""",
-                        (kind, limit),
-                    ).fetchall()
-                )
-        keys = words(query)
-        ranked = sorted(rows, key=lambda row: len(keys & words(row["text"])), reverse=True)
-        hits = [row for row in ranked if keys & words(row["text"])][:5]
-        preferences = [row for row in rows if row["kind"] == "preferência"][:2]
-        selected = {row["id"]: row for row in hits + preferences}
-        return "\n".join(
-            f"{row['kind']}: {row['text'][:600]}"
-            for row in sorted(selected.values(), key=lambda row: row["id"])
-        )
+        return recall.facts(self, query)
 
     def add_item(self, kind, text, due=None):
         with self.connect() as db:
@@ -164,8 +201,8 @@ class Memory:
     def items(self, kind, due=None):
         with self.connect() as db:
             rows = db.execute(
-                """SELECT id,text,due FROM items WHERE kind=? AND done=0
-                   AND (? IS NULL OR due <= ?) ORDER BY due,id LIMIT 30""",
+                """SELECT id,text,due,priority FROM items WHERE kind=? AND done=0
+                   AND (? IS NULL OR due <= ?) ORDER BY priority DESC,due IS NULL,due,id LIMIT 30""",
                 (kind, due, due),
             )
             return [dict(row) for row in rows]

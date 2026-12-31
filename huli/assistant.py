@@ -5,13 +5,14 @@ import re
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from . import desktop
+from . import desktop, dialogue
 from .brain.engines import EngineError
 from .brain.router import Router
-from .connections import Connections, HELP
+from .connections import HELP, Connections
 from .hands import READ_TOOLS, HandError, Hands, parse
 from .memory import Memory
 from .skills.router import dispatch
+from .skills.schedule import FollowUp
 
 log = logging.getLogger("huli")
 
@@ -23,27 +24,68 @@ class Assistant:
         self.memory = Memory(cfg.db)
         self.brain = Router(cfg, self.memory)
         self.hands = Hands(cfg.workspace)
+        self.follow_up = FollowUp()
         self.connections = Connections(self)
 
-    def ask(self, text, scope="local"):
+    def ask(self, text, scope="local", topic=""):
         text = re.sub(
             rf"^{re.escape(self.cfg.name)}[,\s:]+", "", text.strip(), flags=re.IGNORECASE
         ).strip()
+        text = re.sub(r"^por favor,?\s+", "", text, flags=re.IGNORECASE)
         private = re.match(r"^(?:privad[oa]:|\[privad[oa]\])\s*", text, re.IGNORECASE)
         if private:
             text, scope = text[private.end() :].strip(), "private"
         if not text:
             return {"text": "Qual é o seu pedido?", "source": "local"}
         now = datetime.now(self.zone)
-        connected = self.connections.ask(text, scope, now)
-        if connected is not None:
-            return connected
+        text = re.sub(r"^por favor,?\s+", "", text, flags=re.IGNORECASE)
+        if scope == "local":
+            text, clarification = self.follow_up.resolve(text, topic)
+            if clarification:
+                return {"source": "lembretes", "text": clarification}
+            found = dialogue.recall_command(text, self.memory, topic)
+            if found:
+                return {"source": "memória", "text": found}
+            statement = dialogue.profile_statement(text)
+            if statement:
+                slot, record, reply = statement
+                ident = self.memory.set_profile(slot, record)
+                dialogue.point_to(self.memory, topic, ident, now)
+                log.info("acao=perfil_atualizado")
+                return {"source": "memória", "text": f"{reply} Atualizei a memória {ident}."}
+            answer = dialogue.profile_answer(text, self.memory, self.cfg.user)
+            if answer:
+                return {"source": "memória", "text": answer}
+            text, clarification = dialogue.resolve(text, self.memory, topic, now)
+            if clarification:
+                return {"source": "contexto", "text": clarification}
+        # "Pesquise nas notas" e "busque nas memórias" nunca são buscas na internet.
+        if re.match(
+            r"^(?:busque|pesquise|buscar|procure|encontre) (?:nas )?mem[oó]rias\b",
+            text,
+            re.IGNORECASE,
+        ):
+            return {
+                "source": "memória",
+                "text": "No modo Local, diga “busque nas memórias” e o assunto que deseja encontrar.",
+            }
         result = dispatch(text, self.memory, now)
         if result:
             source, answer = result
+            if scope == "local":
+                dialogue.remember_item(self.memory, topic, source, answer, now)
             if source == "ajuda":
                 answer += "\n\n" + HELP
         else:
+            if re.match(
+                r"^(?:busque|pesquise) (?:nas |as )?(?:notas|anota[cç][oõ]es)\b",
+                text,
+                re.IGNORECASE,
+            ):
+                return {"source": "notas", "text": "Que termo devo procurar nas notas?"}
+            connected = self.connections.ask(text, scope, now)
+            if connected is not None:
+                return connected
             hand = self._hands_command(text)
             if hand is not None:
                 return hand
@@ -57,16 +99,18 @@ class Assistant:
                 }
             # As mãos só existem no motor local: conteúdo de arquivo nunca
             # acompanha uma tarefa para a nuvem.
-            source, answer, hand_proposal = self.brain.local_answer(text, self.hands)
+            source, answer, hand_proposal = self.brain.local_answer(
+                text, self.hands, topic if scope == "local" else None
+            )
             if hand_proposal:
                 return self._approval(hand_proposal)
             if re.match(r"^openai\s*:", text, re.IGNORECASE):
                 answer = (
                     "Pedido mantido localmente pelo modo ou pela regra de privacidade.\n" + answer
                 )
-            if scope == "local":
+            if scope == "local" and (source == "ollama" or self.cfg.engine == "rules"):
                 # Comandos e ações de exclusão não geram uma segunda cópia no histórico.
-                self.memory.exchange(text, self.cfg.name, answer)
+                self.memory.exchange(text, self.cfg.name, answer, topic)
         log.info("acao=responder origem=%s modo=%s", source, scope)
         return {"text": answer, "source": source}
 

@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from . import internet
 from .alerts import Alerts
 from .hands import HandError
+from .skills.schedule import materialize
 
 log = logging.getLogger("huli")
 
@@ -314,6 +315,7 @@ class Routines:
 
     def tick(self, now):
         with self.lock:
+            materialize(self.memory, now)
             self._morning(now)
             if not self.cfg.internet:
                 return
