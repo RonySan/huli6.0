@@ -10,7 +10,7 @@ from .engines import Engine, EngineError, Ollama, OpenAI, Rules
 
 PRIVATE = re.compile(
     r"\b(?:privad[oa]s?|sigiloso|confidencial|pessoal|meu|minha|meus|minhas|eu|comigo|"
-    r"fam[ií]lia|esposa|marido|filh[oa]s?|di[aá]rio|sa[uú]de|paciente|endere[cç]o|"
+    r"fam[ií]lia|esposa|marido|filh[oa]s?|sogr[oa]s?|pai|m[ãa]e|di[aá]rio|sa[uú]de|paciente|endere[cç]o|"
     r"telefone|senha|token|segredo|cpf|cnpj|pix|api[_ -]?key|sal[aá]rio|d[ií]vida)\b"
     r"|[\w.+-]+@[\w.-]+|\bsk-[\w-]+|(?:\d[\s.()+-]*){9,}",
     re.IGNORECASE,
@@ -38,11 +38,19 @@ class Router:
     def __init__(self, cfg, memory):
         self.cfg = cfg
         self.rules: Engine = Rules(cfg, memory)
-        self.local: Engine = Ollama(cfg, memory)
+        self.local = Ollama(cfg, memory)
         self.budget = Budget(cfg, memory)
         self.cloud: Engine = OpenAI(cfg, self.budget)
         self.pending = {}
         self.lock = threading.Lock()
+
+    def diagnose(self):
+        if self.cfg.engine == "rules":
+            return "A HULI está no modo de regras. Para conversar, defina HULI_ENGINE=ollama no .env e reinicie a HULI."
+        try:
+            return self.local.diagnose()
+        except EngineError as exc:
+            return str(exc)
 
     def local_answer(self, text, hands=None, topic=None):
         """Devolve (origem, resposta, proposta_das_mãos_ou_None)."""

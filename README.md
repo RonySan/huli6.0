@@ -1,6 +1,6 @@
-# HULI 6.3 • assistente pessoal em Python
+# HULI 6.3.1 • assistente pessoal em Python
 
-Projeto educacional 6.3, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
+Projeto educacional 6.3.1, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
 
 **Ordem de leitura** — veja a árvore, faça o primeiro teste, abra os arquivos Python e siga [o roteiro de estudo](ROTEIRO.md). A [verificação por requisito](VERIFICACAO.md) registra o que foi testado e os limites desta versão.
 
@@ -11,7 +11,13 @@ Projeto educacional 6.3, para uma pessoa e vários aparelhos. O servidor mantém
 3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz brasileira Helena quando ainda não há voz neural configurada ou quando a voz é a Faber padrão. O instalador testa o som antes de atualizar o `.env`. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. A escuta usa o faster-whisper na CPU. O atualizador baixa o modelo multilíngue base (cerca de 148 MB) e seus pacotes. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
 4. Abra **INICIAR_HULI.bat** na pasta de destino, entre com o token de sempre e digite `rotinas`. Para testar as mãos, peça `Crie o arquivo teste.txt com Bom dia`, confira a prévia, aprove e peça `Leia o arquivo teste.txt`. Para receber uma mudança em Python ou `.env`, reinicie o processo do servidor. Uma recarga do Chrome atualiza a interface.
 
-## Primeiros minutos com a 6.3
+## Primeiros minutos com a 6.3.1
+
+**Guardar nomes e continuar a conversa.** No modo **Local**, experimente “Grave que minha esposa se chama Ana e minha sogra se chama Lia. Que prato levo para a festa?” Depois pergunte “Como se chamam minha esposa e minha sogra?”. A HULI grava os nomes reconhecidos no SQLite antes de consultar o Ollama. A pergunta sobre os nomes funciona mesmo com o modelo desligado. Também valem pedidos informais como “aliás, grava aí o nome da minha esposa é Ana”.
+
+Se a versão antiga respondeu “entendi” sem criar um fato no perfil, envie os nomes uma vez no modo Local. A atualização mantém os dados existentes e deixa para você confirmar os fatos ausentes. Repetir o mesmo nome reutiliza o registro. Para corrigir, diga “Minha sogra se chama Eva”. Há um campo por parentesco. Para vários familiares do mesmo tipo, use fatos separados. Em uma mensagem que mistura um nome com uma ação, o trecho restante vai apenas para a conversa local. Peça uma ação em uma mensagem separada.
+
+**Testar o Ollama.** Digite “diagnóstico ollama” no modo **Local**. A HULI verifica se o modelo está instalado e solicita uma resposta curta sem usar seu histórico. Se a conexão falhar, abra o Ollama e confira a porta e o resultado de `ollama list`. Se faltar o modelo, use o comando de download que aparecer. Se houver demora, consulte a seção 2. Se aparecer um erro HTTP, anote o número. Quando o modelo está indisponível, as regras locais conseguem responder a comandos e a algumas perguntas simples, como uma sugestão de acompanhamento para uma festa.
 
 ### Usar a memória e a conversa
 
@@ -21,7 +27,7 @@ No modo **Local**, clique em **Geral**, digite um nome como `Obra` e escolha **A
 | --- | --- |
 | “Moro em Campinas.” → “Na verdade, agora moro em Santos.” → “Onde eu moro?” | A cidade é atualizada no mesmo registro. Confira o ID na aba Memória. |
 | “Me chame de Rô.” → “Qual o meu nome?” | O nome de uso tem prioridade sobre o arquivo de personalidade nas conversas locais. |
-| “Minha esposa se chama Ana.” → “Como se chama minha esposa?” | O modo Local guarda declarações diretas de nome de uso, cidade, esposa, marido, filho ou filha. Há um campo por tipo. Para mais pessoas, use fatos separados com `Guarde:`. |
+| “Minha esposa se chama Ana.” → “Como se chama minha esposa?” | O modo Local guarda declarações diretas de nome de uso, cidade, esposa, marido, filho, filha, mãe, pai, sogra ou sogro. Há um campo por tipo. Para mais pessoas, use fatos separados com `Guarde:`. |
 | “O portão da obra é azul.” → “Qual era a cor dele?” → “Onde paramos?” | O modelo recebe a conversa deste assunto. A última pergunta exibe até quatro trocas recentes. |
 | “Anote: revisar o portão” → “Transforme essa nota em tarefa” → “Priorize essa tarefa” | A referência ao item dura até 30 minutos, com um único item em foco por assunto. Quando faltar uma referência, use o número exibido na lista. |
 | “Me lembre de ligar para o cliente” → “Amanhã às 9h” → “Adie esse lembrete por 15 minutos” | A pergunta fica pendente em RAM por até cinco minutos no modo Local. Responda na próxima mensagem do mesmo assunto. Diga “cancelar” para descartar. |
@@ -118,7 +124,7 @@ Reinicie. Em **Central**, use **Revisar ativação**, confira na Meta o texto ex
 ## Árvore do projeto
 
 ```text
-HULI-6.3/
+HULI-6.3.1/
 ├── .env.example
 ├── .gitignore
 ├── ATIVAR_VOZ_FEMININA.bat
@@ -208,6 +214,7 @@ HULI-6.3/
     ├── test_dialogue.py
     ├── test_hands.py
     ├── test_memory.py
+    ├── test_mixed_chat.py
     ├── test_skills.py
     ├── test_upgrade.py
     └── test_voice_backup.py
@@ -265,7 +272,7 @@ Com `HULI_ENGINE=ollama` e `HULI_OLLAMA_MODEL=qwen3:8b`, inicie a HULI. Se o ser
 | [Qwen3 14B](https://ollama.com/library/qwen3:14b), em torno de 9,3 GB | Revisões mais complexas e textos técnicos locais | Tende a lidar melhor com instruções longas e nuances de português, com mais RAM e tempo de CPU por resposta. |
 | [Qwen3 4B](https://ollama.com/library/qwen3:4b) | Notebook limitado ou voz com muita espera | Menor latência provável, com mais chances de perder detalhes em tarefas complexas. |
 
-Os tamanhos são dos modelos publicados. A memória de execução também inclui o contexto e as estruturas de inferência. Planeje para CPU e RAM, sem contar com aceleração da RX 550 de 4 GB. O desempenho depende da geração exata do Ryzen 5, do contexto e de outros serviços. A HULI limita a uma geração local por vez, pede 8.192 tokens de contexto, até 768 de saída e desliga a etapa extra de reflexão do Qwen3 para favorecer conversa. O tempo limite inicial é 90 segundos. Aumente `HULI_OLLAMA_TIMEOUT` até 300 se necessário. Modelos médios locais geralmente têm menor capacidade que grandes modelos de nuvem, especialmente em raciocínio longo e código amplo.
+Os tamanhos são dos modelos publicados. A memória de execução também inclui o contexto e as estruturas de inferência. Planeje para CPU e RAM, sem contar com aceleração da RX 550 de 4 GB. O desempenho depende da geração exata do Ryzen 5, do contexto e de outros serviços. A HULI limita a uma geração local por vez, pede 8.192 tokens de contexto, até 768 de saída e desliga a etapa extra de reflexão do Qwen3 para favorecer conversa. Na conversa sem ferramentas, a HULI lê blocos do Ollama enquanto ele escreve e envia ao cliente a resposta completa. O limite padrão de 90 segundos vale para a espera por dados, incluindo o início da geração. A HULI também verifica um limite de cinco minutos a cada linha recebida. Uma resposta interrompida fica fora do histórico. Aumente `HULI_OLLAMA_TIMEOUT` até 300 se necessário. Modelos médios locais geralmente têm menor capacidade que grandes modelos de nuvem, especialmente em raciocínio longo e código amplo.
 
 Para trocar, execute `ollama pull qwen3:14b`, altere apenas `HULI_OLLAMA_MODEL=qwen3:14b` e reinicie a HULI. Observe a alocação com `ollama ps`. Em textos grandes, divida o conteúdo em trechos, pois o servidor aceita 16.000 caracteres, mas a janela do modelo é contada em tokens e inclui memória e instruções.
 
@@ -694,7 +701,7 @@ Referências — [SQLite em Python](https://docs.python.org/3/library/sqlite3.ht
 
 ## 9. Celular e notebook em casa e na rua
 
-Recomendação para a HULI 6.3 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
+Recomendação para a HULI 6.3.1 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
 
 1. Instale o [Tailscale no Ubuntu](https://tailscale.com/docs/install/linux) e abra a URL de autenticação exibida por `tailscale up`. No celular e no notebook, instale o aplicativo e entre na mesma rede privada.
 2. No painel do Tailscale, habilite DNS da rede e certificados HTTPS se solicitado. Restrinja o acesso à máquina e à porta HTTPS aos seus dispositivos ou à sua identidade.

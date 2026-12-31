@@ -146,7 +146,10 @@ def build(cfg, memory, text, topic, use_tools):
     system = (
         f"Você é {cfg.name}, assistente pessoal de {name}. Hoje é {DAYS[now.weekday()]}, "
         f"{now:%d/%m/%Y às %H:%M} ({cfg.tz}). Responda em português brasileiro. {cfg.tone} "
-        "Converse de forma natural. Responda ao pedido atual diretamente. Use o nome só quando "
+        "Converse de forma natural. Não pergunte de novo o que já foi informado. "
+        "Em conversas do dia a dia, use poucas frases. Se houver um pedido de sugestão, "
+        "comece diretamente pela sugestão e explique o motivo. Evite oferecer ajuda "
+        "para algo que a pessoa já pediu. Use o nome só quando "
         "soar espontâneo. Em um desabafo, acolha antes de sugerir uma solução. Em pedidos técnicos, "
         "dê passos concretos e exemplos proporcionais à dúvida. Em perguntas curtas, resolva "
         "pronomes pelo assunto recente. Se a pessoa mudar de assunto, acompanhe. Ao pedir uma "

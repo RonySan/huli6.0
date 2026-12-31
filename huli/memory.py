@@ -112,14 +112,22 @@ class Memory:
             )
 
     def set_profile(self, slot, text):
-        # Uma chave por atributo. A correção mantém o ID, inclusive com dois clientes.
+        return self.set_profiles({slot: text})[slot]
+
+    def set_profiles(self, records):
+        """Salva os fatos da mesma mensagem numa única transação, com ID estável."""
+        created = datetime.now(UTC).isoformat()
         with self.connect() as db:
-            db.execute(
+            db.executemany(
                 """INSERT INTO memory(kind,text,created,slot) VALUES('fato',?,?,?)
-                ON CONFLICT(slot) DO UPDATE SET text=excluded.text,created=excluded.created""",
-                (text, datetime.now(UTC).isoformat(), slot),
+                ON CONFLICT(slot) DO UPDATE SET text=excluded.text,created=excluded.created
+                WHERE memory.text<>excluded.text""",
+                [(text, created, slot) for slot, text in records.items()],
             )
-            return db.execute("SELECT id FROM memory WHERE slot=?", (slot,)).fetchone()[0]
+            return {
+                slot: db.execute("SELECT id FROM memory WHERE slot=?", (slot,)).fetchone()[0]
+                for slot in records
+            }
 
     def profile(self, slot):
         with self.connect() as db:

@@ -1,6 +1,12 @@
-# Autoverificação da HULI 6.3
+# Autoverificação da HULI 6.3.1
 
 Esta matriz liga os requisitos ao código entregue. Os testes foram executados em Linux com Python 3.12. O objetivo é distinguir o comportamento observado das partes que ainda dependem dos seus aparelhos e das suas contas.
+
+## Testes da HULI 6.3.1
+
+Os 161 testes passaram em Linux com Python 3.12 e avisos tratados como erros. Os 20 casos de `tests/test_mixed_chat.py` verificam o registro de nomes durante uma conversa, gravação antes de uma falha, repetição, correção, leitura em outra instância, isolamento dos modos e respostas em blocos. Também cobrem falhas de conexão, tempo excedido, resposta interrompida, modelo ausente e erro HTTP.
+
+Durante o desenvolvimento, usamos o Qwen3 8B na CPU para planejar uma festa, guardar dois nomes e pedir uma sugestão de prato. Após reiniciar a assistente, consultamos os nomes e pedimos a receita do prato sugerido. A geração da receita levou cerca de 121 segundos com o tempo de espera por dados configurado em 90 segundos. A duração depende do equipamento. A verificação avalia a continuidade da conversa e o transporte da resposta.
 
 ## Testes da HULI 6.3
 

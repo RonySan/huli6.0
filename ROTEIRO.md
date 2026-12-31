@@ -1,4 +1,4 @@
-# Como estudar a HULI 6.3
+# Como estudar a HULI 6.3.1
 
 Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para criar o banco de treino, defina `HULI_DB=data/estudo.sqlite3` e reinicie. Abra o servidor em uma janela e o terminal em outra. A cada etapa, faça uma mudança pequena, execute os testes e observe o que realmente mudou.
 
@@ -122,7 +122,9 @@ Construa uma ferramenta de controle de manutenção. Comece com “abrir OS: rev
 | `alerts.py` e `accounts.py` | Guardam a autorização e registram as tentativas de entrega | Simule um erro da Meta nos testes e verifique que o envio não é repetido |
 | `deploy/ativar-servidor.sh` | Configura os complementos do Ubuntu | Confira a unidade, os caminhos e a VPN antes de migrar |
 
-## Laboratório de conversa e memória • 6.3
+## Laboratório de conversa e memória • 6.3.1
+
+Siga uma mensagem que inclui um pedido de memória e uma pergunta. Em `huli/dialogue.py`, observe como `family_request` separa os nomes da conversa. Em `huli/assistant.py`, acompanhe a chamada de `set_profiles` antes da geração de texto. Veja em `huli/memory.py` como a transação mantém o mesmo ID depois de uma correção. Em `huli/brain/transport.py`, acompanhe os blocos até o fim da resposta. Compare os casos de demora, interrupção e modelo ausente em `tests/test_mixed_chat.py`. Como exercício, acrescente uma variação de pergunta regional e teste também uma frase parecida em que o nome deve ficar fora do perfil.
 
 Comece com `python -m pytest tests/test_dialogue.py tests/test_actions.py -q` dentro do ambiente virtual. Abra dois assuntos em janelas diferentes, salve um fato e observe quais informações atravessam a mudança de assunto.
 

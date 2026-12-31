@@ -11,6 +11,7 @@ from .brain.router import Router
 from .connections import HELP, Connections
 from .hands import READ_TOOLS, HandError, Hands, parse
 from .memory import Memory
+from .recall import plain
 from .skills.router import dispatch
 from .skills.schedule import FollowUp
 
@@ -40,12 +41,22 @@ class Assistant:
         now = datetime.now(self.zone)
         text = re.sub(r"^por favor,?\s+", "", text, flags=re.IGNORECASE)
         if scope == "local":
+            if plain(text).rstrip("?.! ") in {
+                "diagnostico ollama",
+                "testar ollama",
+                "teste do ollama",
+            }:
+                log.info("acao=diagnostico_ollama")
+                return {"source": "diagnóstico", "text": self.brain.diagnose()}
             text, clarification = self.follow_up.resolve(text, topic)
             if clarification:
                 return {"source": "lembretes", "text": clarification}
             found = dialogue.recall_command(text, self.memory, topic)
             if found:
                 return {"source": "memória", "text": found}
+            family, remaining = dialogue.family_request(text)
+            if family:
+                return self._remember_family(family, remaining, topic, now)
             statement = dialogue.profile_statement(text)
             if statement:
                 slot, record, reply = statement
@@ -75,7 +86,7 @@ class Assistant:
             if scope == "local":
                 dialogue.remember_item(self.memory, topic, source, answer, now)
             if source == "ajuda":
-                answer += "\n\n" + HELP
+                answer += "\n\nTestar o modelo local · diagnóstico ollama\n\n" + HELP
         else:
             if re.match(
                 r"^(?:busque|pesquise) (?:nas |as )?(?:notas|anota[cç][oõ]es)\b",
@@ -113,6 +124,20 @@ class Assistant:
                 self.memory.exchange(text, self.cfg.name, answer, topic)
         log.info("acao=responder origem=%s modo=%s", source, scope)
         return {"text": answer, "source": source}
+
+    def _remember_family(self, family, remaining, topic, now):
+        # O perfil já estará persistido se o modelo demorar ou estiver desligado.
+        ids = self.memory.set_profiles({key: record for key, (record, _) in family.items()})
+        log.info("acao=perfil_atualizado quantidade=%d", len(ids))
+        confirmation = "Guardei na memória. " + " ".join(reply for _, reply in family.values())
+        if not remaining:
+            dialogue.point_to(self.memory, topic, ids[next(reversed(ids))], now)
+            return {"source": "memória", "text": confirmation}
+        # O que sobrou serve apenas para conversar. Nunca o reinterprete como comando.
+        source, answer, _ = self.brain.local_answer(remaining, hands=None, topic=topic)
+        if source == "ollama" or self.cfg.engine == "rules":
+            self.memory.exchange(remaining, self.cfg.name, answer, topic)
+        return {"source": source, "text": confirmation + "\n\n" + answer}
 
     def _approval(self, proposal):
         log.info("acao=maos_aguardando ferramenta=%s", proposal["tool"])

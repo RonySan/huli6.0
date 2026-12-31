@@ -13,35 +13,105 @@ PROFILE = {
         "Vou te chamar de {}.",
     ),
     "cidade": (r"(?:eu )?(?:moro em|estou morando em)", "Cidade onde moro", "Você mora em {}."),
-    "esposa": (
-        r"(?:minha esposa se chama|o nome da minha esposa [ée])",
-        "Minha esposa",
-        "Sua esposa se chama {}.",
-    ),
-    "marido": (
-        r"(?:meu marido se chama|o nome do meu marido [ée])",
-        "Meu marido",
-        "Seu marido se chama {}.",
-    ),
-    "filho": (
-        r"(?:meu filho se chama|o nome do meu filho [ée])",
-        "Meu filho",
-        "Seu filho se chama {}.",
-    ),
-    "filha": (
-        r"(?:minha filha se chama|o nome da minha filha [ée])",
-        "Minha filha",
-        "Sua filha se chama {}.",
-    ),
 }
+
+FAMILY = ("esposa", "marido", "filho", "filha", "sogra", "sogro", "pai", "mãe")
+for relation in FAMILY:
+    female = relation in {"esposa", "filha", "sogra", "mãe"}
+    mine, yours, article = ("minha", "Sua", "da") if female else ("meu", "Seu", "do")
+    spelling = "m[ãa]e" if relation == "mãe" else relation
+    PROFILE[relation] = (
+        rf"(?:{mine} {spelling} se chama|(?:o )?nome {article} {mine} {spelling} [ée])",
+        f"{mine.capitalize()} {relation}",
+        f"{yours} {relation} se chama {{}}.",
+    )
+
 QUESTIONS = {
     "apelido": r"como (?:eu )?me chamo|qual (?:e )?o meu nome|qual (?:e )?meu nome|como voce me chama",
     "cidade": r"(?:em que cidade|onde|em qual cidade) (?:eu )?moro",
     **{
-        key: rf"(?:como (?:se chama )?(?:a |o )?minh[ao] {key}(?: se chama)?|qual (?:e )?o nome d[ao] minh[ao] {key}|quem e (?:a |o )?minh[ao] {key})"
-        for key in ("esposa", "marido", "filho", "filha")
+        key: rf"(?:como (?:se chama |chama )?(?:a |o )?(?:minha|meu) {plain(key)}(?: se chama)?|"
+        rf"qual (?:e )?(?:o )?nome d[ao] (?:minha|meu) {plain(key)}|quem e (?:a |o )?(?:minha|meu) {plain(key)})"
+        for key in FAMILY
     },
 }
+
+# O pedido precisa começar um trecho próprio. Evita interpretar "não grave",
+# citações, texto de arquivo ou uma pergunta como uma ordem de gravação.
+SAVE = re.compile(
+    r"^(?:(?:ali[aá]s|por favor)\s+)?(?:grava|grave|guarde|guarda|memorize|salve)"
+    r"\b(?:\s+(?:a[ií]|isso|tamb[eé]m|em|hein|que)){0,5}[\s:]+",
+    re.IGNORECASE,
+)
+SEPARATOR = re.compile(
+    r"([,;.!?\n]+|\s+e\s+(?=(?:(?:o )?nome d[ao] )?(?:minha|meu) \w+ (?:se chama|[ée])\b))",
+    re.IGNORECASE,
+)
+
+
+def display_name(value):
+    if not value.islower():
+        return value
+    return " ".join(
+        word if word in {"da", "de", "do", "dos", "das"} else word.title() for word in value.split()
+    )
+
+
+def family_request(text):
+    """Separa declarações explícitas do resto da conversa sem executar o texto restante."""
+    if len(text) > 3000 or not re.search(r"\b(?:minha|meu)\b", text, re.I):
+        return {}, text
+    if re.search(r"\bnao (?:grave|grava|guarde|memorize|salve|registre)\b", plain(text)):
+        return {}, text
+    if re.search(r'["“”‘’«»\x60]', text) or re.match(
+        r"^(?:anote|nota|escreva|reescreva|traduza|repita|crie|leia|envie|edite|rascunhe|mensagem|exemplo|openai|pesquise|busque|nao)\b",
+        plain(text),
+    ):
+        return {}, text
+    # A transcrição de voz às vezes omite a vírgula ou a insere depois de “grava aí”.
+    normalized = re.sub(r"\s+", " ", text.strip().replace("\n", ";"))
+    normalized = re.sub(
+        r"\s+(?=ali[aá]s (?:grave|grava|guarde|memorize)\b)", ", ", normalized, flags=re.I
+    )
+    normalized = re.sub(
+        r"\b(grave|grava|guarde|memorize)( a[ií]| isso tamb[eé]m)?,\s+(?=(?:o nome|minha|meu) )",
+        r"\1\2 ",
+        normalized,
+        flags=re.I,
+    )
+    normalized = re.sub(
+        r"\bt[aá] bom (?=precisamos|vamos|o que|qual|como)", "tá bom? ", normalized, flags=re.I
+    )
+    parts = SEPARATOR.split(normalized)
+    updates = {}
+    remaining = []
+    for index in range(0, len(parts), 2):
+        piece = parts[index].strip()
+        punctuation = parts[index + 1] if index + 1 < len(parts) else ""
+        command = SAVE.match(piece)
+        candidate = piece[command.end() :] if command else piece
+        clean = re.sub(r"\s+(?:t[aá] bom|t[aá]|ok|por favor|certo)$", "", candidate, flags=re.I)
+        # "Tá bom?" depois de um pedido explícito tem valor de confirmação.
+        can_save = "?" not in punctuation or (command and clean != candidate)
+        if (
+            punctuation.strip().lower() == "e"
+            and index + 3 < len(parts)
+            and "?" in parts[index + 3]
+        ):
+            can_save = False
+        if can_save and (command or updates or index == 0):
+            parsed = profile_statement(clean)
+            if parsed and parsed[0] in FAMILY:
+                slot, record, reply = parsed
+                if slot in updates and updates[slot][0] != record:
+                    return {}, text
+                updates[slot] = (record, reply)
+                continue
+        if piece and plain(piece) not in {"alias", "ta bom", "ok", "por favor"}:
+            remaining.append(piece + punctuation.strip())
+    if not updates:
+        return {}, text
+    return updates, " ".join(remaining).strip(" ,;.")
 
 
 def profile_statement(text):
@@ -62,11 +132,14 @@ def profile_statement(text):
             m
             and len(m[1]) <= 60
             and not re.search(
-                r"\b(e|mas|ou|desde|porque|ate|sempre|hoje|agora|que|com|aqui|tambem|ha|so|quando|nao)\b",
+                r"\b(e|mas|ou|desde|porque|ate|sempre|hoje|agora|que|com|aqui|tambem|ha|so|"
+                r"quando|nao|se|talvez|amanha|preciso|precisamos|vamos|como|onde|por|voce|"
+                r"ela|ele|pra|para|me|qual|pode|quero|muito|ta)\b",
                 plain(m[1]),
             )
         ):
-            return slot, label + ": " + m[1], reply.format(m[1])
+            value = display_name(m[1]) if slot in FAMILY else m[1]
+            return slot, label + ": " + value, reply.format(value)
 
 
 def name_for(memory, default):
@@ -74,18 +147,33 @@ def name_for(memory, default):
     return value.removeprefix("Nome de uso: ").strip()[:60] or default
 
 
+def _profile_reply(slot, memory, default):
+    if slot == "apelido":
+        return f"Você é {name_for(memory, default)}."
+    record = memory.profile(slot)
+    _, label, reply = PROFILE[slot]
+    if record.startswith(label + ": "):
+        return reply.format(record[len(label) + 2 :])
+    if record:
+        return "Tenho este registro seu: " + record
+    if slot in FAMILY:
+        relative = label.lower().replace("minha", "sua").replace("meu", "seu")
+        return f"Ainda não tenho o nome de {relative}."
+
+
 def profile_answer(text, memory, default):
     key = plain(text).rstrip("?.! ")
+    if re.fullmatch(
+        r"(?:como se chamam|quais (?:sao )?(?:os )?nomes|qual (?:e )?o nome) .+ e .+", key
+    ):
+        slots = [
+            slot for slot in FAMILY if re.search(r"\b(?:minha|meu) " + plain(slot) + r"\b", key)
+        ]
+        if len(slots) > 1:
+            return " ".join(_profile_reply(slot, memory, default) for slot in slots)
     for slot, pattern in QUESTIONS.items():
         if re.fullmatch(pattern, key):
-            record = memory.profile(slot)
-            if slot == "apelido":
-                return f"Você é {name_for(memory, default)}."
-            if record:
-                _, label, reply = PROFILE[slot]
-                if record.startswith(label + ": "):
-                    return reply.format(record[len(label) + 2 :])
-                return "Tenho este registro seu: " + record
+            return _profile_reply(slot, memory, default)
 
 
 def recap(memory, topic):

@@ -48,6 +48,23 @@ class Rules:
             return f"Por nada, {name}!", None
         if normalized in {"quem e voce", "qual seu nome", "qual e o seu nome"}:
             return f"Sou a {self.cfg.name}, sua assistente pessoal.", None
+        if (
+            re.search(r"\b(?:pratos?|acompanhamento|sobremesa|comida)\b", normalized)
+            and re.search(r"\b(?:levo|levar|recomenda|sugere|sugestao|indica)\b", normalized)
+            and re.search(
+                r"\b(?:visita|festa|jantar|almoco|ceia|virada|levar|levo|churrasco)\b", normalized
+            )
+        ):
+            if "sobremesa" in normalized:
+                return (
+                    "Eu levaria uma salada de frutas com hortelã. Dá para servir em copinhos.",
+                    None,
+                )
+            return (
+                "Eu levaria uma farofa de cebola dourada com cenoura ralada. "
+                "Dá para preparar antes, é fácil de transportar e combina com vários pratos.",
+                None,
+            )
         if topic is not None:
             if normalized in {"continue", "continuar", "pode continuar", "me lembra onde paramos"}:
                 return recap(self.memory, topic), None
@@ -75,6 +92,21 @@ class Ollama:
     def answer(self, text, hands=None, topic=""):
         return self._guarded(lambda: self._generate(text, hands, topic))
 
+    def diagnose(self):
+        """Testa o modelo de verdade, sem enviar o histórico nem acionar ferramentas."""
+
+        def probe():
+            self._check_local_model()
+            messages = [{"role": "user", "content": "Responda apenas OK."}]
+            result = self._chat(messages, None, limit=16)
+            message = result.get("message")
+            reply = message.get("content") if isinstance(message, dict) else None
+            if not isinstance(reply, str) or not reply.strip():
+                raise EngineError("O Ollama aceitou o teste, mas devolveu uma resposta vazia.")
+            return f"Ollama ativo. O modelo {self.cfg.model} respondeu ao teste local."
+
+        return self._guarded(probe)
+
     def continue_after_tool(self, context, tool, result, hands):
         """Depois da aprovação, o resultado volta ao modelo para ele concluir."""
         messages = list(context["messages"])
@@ -87,24 +119,45 @@ class Ollama:
         try:
             return work()
         except TransportError as error:
-            if error.status == 404:
-                raise EngineError(f"Baixe o modelo com ollama pull {self.cfg.model}.") from None
-            raise EngineError(
-                "O Ollama local não respondeu. Abra o Ollama, confira ollama list "
-                "e, se necessário, rode ollama serve."
-            ) from None
+            raise EngineError(self._failure(error)) from None
         finally:
             self.slot.release()
 
-    def _chat(self, messages, hands):
+    def _failure(self, error):
+        if error.status == 404:
+            return f"Baixe o modelo com ollama pull {self.cfg.model}."
+        if error.status:
+            return f"O Ollama retornou HTTP {error.status}. Confira o modelo com ollama list e os registros do Ollama."
+        if error.reason == "timeout":
+            return (
+                "O Ollama demorou demais para enviar dados. Teste “diagnóstico ollama”. "
+                "Se a geração estiver lenta, ajuste HULI_OLLAMA_TIMEOUT no .env e reinicie a HULI."
+            )
+        if error.reason == "deadline":
+            return "A geração passou de cinco minutos. Tente uma resposta mais curta ou um modelo menor."
+        if error.reason == "interrupted":
+            return "A resposta do Ollama foi interrompida antes do fim. Teste “diagnóstico ollama”."
+        if error.reason == "invalid":
+            return (
+                "O Ollama devolveu dados inválidos ou grandes demais. Teste “diagnóstico ollama”."
+            )
+        if error.reason == "model":
+            return "O Ollama informou um erro durante a geração. Confira os registros do Ollama."
+        return (
+            f"Não consegui conectar ao Ollama na porta {self.cfg.ollama_port}. "
+            "Abra o Ollama, confira ollama list e, se necessário, rode ollama serve."
+        )
+
+    def _chat(self, messages, hands, limit=768):
         payload = {
             "model": self.cfg.model,
-            "stream": False,
+            # O servidor recebe a conversa por partes. As ferramentas exigem JSON completo.
+            "stream": hands is None,
             "think": False,
             "messages": messages,
             "options": {
                 "num_ctx": 8192,
-                "num_predict": 768,
+                "num_predict": limit,
                 "temperature": 0.45,
                 "repeat_penalty": 1.08,
             },
@@ -117,12 +170,13 @@ class Ollama:
             # Modelo sem suporte a ferramentas: conversa sem as mãos.
             if hands is not None and error.status == 400:
                 payload.pop("tools")
+                payload["stream"] = True
                 return post(self.url + "chat", payload, self.cfg.ollama_timeout)
             raise
 
     def _check_local_model(self):
         cfg = self.cfg
-        info = post(self.url + "show", {"model": cfg.model}, 10)
+        info = post(self.url + "show", {"model": cfg.model}, cfg.ollama_timeout)
         if info.get("remote_host") or info.get("remote_model") or "cloud" in cfg.model.lower():
             raise EngineError("Escolha um modelo baixado para execução local.")
 
