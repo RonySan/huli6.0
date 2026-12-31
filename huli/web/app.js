@@ -19,7 +19,7 @@ function element(tag, text) {
   return node;
 }
 
-async function api(path, body = null, method = body ? "POST" : "GET", binary = false) {
+async function api(path, body = null, method = body ? "POST" : "GET", binary = false, onDelta = null) {
   const headers = {Authorization: "Bearer " + token};
   if (body && !(body instanceof Blob)) {
     headers["Content-Type"] = "application/json";
@@ -35,7 +35,64 @@ async function api(path, body = null, method = body ? "POST" : "GET", binary = f
     const reason = await response.json().catch(() => ({}));
     throw Error(reason.detail || "Falha no servidor. Confira a operação antes de repetir.");
   }
+  if (onDelta && response.headers.get("content-type")?.includes("application/x-ndjson")) {
+    return streamResult(response, onDelta);
+  }
   return binary ? response.blob() : response.json();
+}
+
+async function streamResult(response, onDelta) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      buffer += decoder.decode(value, {stream: !done});
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (event.error) throw Error(event.error);
+        if (event.delta) onDelta(event.delta);
+        if (event.result) return event.result;
+      }
+      if (done) throw Error("Resposta interrompida. Confira o histórico antes de repetir.");
+    }
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof SyntaxError) {
+      throw Error("A conexão foi interrompida. Confira o histórico antes de repetir.");
+    }
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function liveChat(body) {
+  const output = $("stream");
+  const draft = element("div", "");
+  draft.className = "draft";
+  let seconds = 0;
+  const timer = setInterval(() => {
+    seconds += 5;
+    if (!draft.isConnected) status("Aguardando resposta da HULI · " + seconds + " s");
+  }, 5000);
+  try {
+    return await api("chat?stream=true", body, "POST", false, part => {
+      if (!draft.isConnected) {
+        status("HULI está respondendo…");
+        output.append(draft);
+      }
+      const atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 60;
+      draft.append(document.createTextNode(part));
+      if (atBottom) output.scrollTop = output.scrollHeight;
+    });
+  } finally {
+    clearInterval(timer);
+    draft.remove();
+  }
 }
 
 $("access").onsubmit = async event => {
@@ -46,7 +103,7 @@ $("access").onsubmit = async event => {
     $("token").value = "";
     $("login").hidden = true;
     $("workspace").hidden = false;
-    $("brand").textContent = info.name;
+    $("brand").textContent = info.name + " " + info.version;
     $("greeting").textContent = "Olá, " + info.user + "!";
     $("topicName").textContent = "Geral";
     document.title = info.name;
@@ -92,7 +149,20 @@ function message(text, source) {
   const item = document.createElement("article");
   if (source) {
     item.append(element("small", info.name + " · " + source));
-    item.append(element("div", text));
+    const content = element("div", "");
+    for (const [i, line] of text.split("\n").entries()) {
+      if (i) content.append("\n");
+      if (source === "assistente" && /^https:\/\/[^\s]+$/i.test(line)) {
+        const link = element("a", line);
+        link.href = line;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        content.append(link);
+      } else {
+        content.append(line);
+      }
+    }
+    item.append(content);
     const play = element("button", "Ouvir");
     play.onclick = () => {
       if (continuous.active) continuous.stop();
@@ -156,7 +226,7 @@ async function send(payload, audio = false, dictated = false) {
     } else {
       message(payload);
       const scope = dictated ? voiceScope : $("scope").value;
-      result = await api("chat", {text: payload, scope, topic: scope === "local" ? topic : ""});
+      result = await liveChat({text: payload, scope, topic: scope === "local" ? topic : ""});
     }
     if (result.proposal) result = await review(result.proposal);
     while (result.hand_proposal) result = await handReview(result.hand_proposal);

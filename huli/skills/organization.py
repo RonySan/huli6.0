@@ -126,10 +126,14 @@ def run(text, memory, now):
         )
 
     if m := match(
-        r"(?:defina o )?prazo (?:da |para a )?tarefa (\d{1,15}) (?:para )?(hoje|amanh[ãa]|\d\d/\d\d/\d{4}) (?:[àa]s )?(\d\d?)[:h](\d\d)[.!]?"
+        r"(?:(?:defina|coloque) (?:o )?)?prazo (?:da |para a )?tarefa (\d{1,15}) "
+        r"(?:(?:para|pra|at[eé]) )?(hoje|amanh[ãa]|\d\d/\d\d/\d{4})"
+        r"(?: (?:[àa]s )?(\d\d?)(?::(\d\d)|h(\d\d)?)?)?[.!]?"
     ):
         try:
-            due = parse_due(m[2], m[3], m[4], now)
+            # Um prazo só com data vence no último minuto do dia local.
+            minute = m[4] or m[5] or ("00" if m[3] else "59")
+            due = parse_due(m[2], m[3] or "23", minute, now)
         except ValueError:
             return "Data ou horário inválido. Use amanhã às 16:30."
         if due <= now:
@@ -144,6 +148,9 @@ def run(text, memory, now):
             if updated.rowcount
             else "Tarefa pendente não encontrada."
         )
+
+    if match(r"(?:(?:defina|coloque) (?:o )?)?prazo (?:da |para a )?tarefa \d+.*"):
+        return "Use “prazo da tarefa 1 para amanhã” ou informe o horário, como “amanhã às 16:30”."
 
     if m := match(
         r"(?:buscar|busque|procurar|procure|encontre|pesquise) (?:nas |as )?(?:notas|anota[cç][oõ]es)(?: sobre| por| com)?[: ]+(.+)"

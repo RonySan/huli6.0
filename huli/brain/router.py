@@ -52,12 +52,12 @@ class Router:
         except EngineError as exc:
             return str(exc)
 
-    def local_answer(self, text, hands=None, topic=None):
+    def local_answer(self, text, hands=None, topic=None, on_delta=None):
         """Devolve (origem, resposta, proposta_das_mãos_ou_None)."""
         if self.cfg.engine == "rules":
             return "regras", self.rules.answer(text, topic)[0], None
         try:
-            answer, proposal = self.local.answer(text, hands, topic)
+            answer, proposal = self.local.answer(text, hands, topic, on_delta=on_delta)
             return "ollama", answer, proposal
         except EngineError as exc:
             return "regras", f"{exc}\n{self.rules.answer(text, topic)[0]}", None

@@ -1,6 +1,6 @@
-# HULI 6.3.2 • assistente pessoal em Python
+# HULI 6.3.3 • assistente pessoal em Python
 
-Projeto educacional 6.3.2, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
+Projeto educacional 6.3.3, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
 
 **Ordem de leitura** — veja a árvore, faça o primeiro teste, abra os arquivos Python e siga [o roteiro de estudo](ROTEIRO.md). A [verificação por requisito](VERIFICACAO.md) registra o que foi testado e os limites desta versão.
 
@@ -11,7 +11,13 @@ Projeto educacional 6.3.2, para uma pessoa e vários aparelhos. O servidor mant�
 3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz brasileira Helena quando ainda não há voz neural configurada ou quando a voz é a Faber padrão. O instalador testa o som antes de atualizar o `.env`. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. A escuta usa o faster-whisper na CPU. O atualizador baixa o modelo multilíngue base (cerca de 148 MB) e seus pacotes. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
 4. Abra **INICIAR_HULI.bat** na pasta de destino, entre com o token de sempre e digite `rotinas`. Para testar as mãos, peça `Crie o arquivo teste.txt com Bom dia`, confira a prévia, aprove e peça `Leia o arquivo teste.txt`. Para receber uma mudança em Python ou `.env`, reinicie o processo do servidor. Uma recarga do Chrome atualiza a interface.
 
-## Primeiros minutos com a 6.3.2
+## Primeiros minutos com a 6.3.3
+
+**No notebook.** Feche o servidor anterior com **Ctrl+C**, mantenha o Ollama aberto e execute **INICIAR_HULI_LEVE.bat** na pasta da instalação. Essa opção usa `qwen3:4b-instruct` e baixa cerca de 2,5 GB no primeiro uso se o modelo estiver ausente. O modo leve vale para a janela atual. Para voltar ao modelo do `.env`, encerre o processo e abra **INICIAR_HULI.bat**. Depois de entrar, confira a versão no topo da conversa. Se necessário use **Ctrl+F5**. Envie “diagnóstico ollama” para ver qual modelo está ativo.
+
+**Teste uma conversa com contexto.** Abra um assunto novo, peça “Sugira um lanche simples para uma caminhada na praça” e depois “E se chover?”. Observe o contador enquanto o modelo carrega e o texto conforme é escrito. A voz lê a resposta final. A espera depende da CPU, da memória e do tamanho da conversa. Pedidos com ferramentas, rascunhos revisados e modelos legados que misturam reflexão e resposta mostram o resultado ao final.
+
+**Comandos locais.** Troque o número pelo de uma tarefa aberta. `Prazo da tarefa 15 para amanhã` usa 23:59 do dia seguinte no fuso configurado. Para escolher outro horário, use `prazo da tarefa 15 para amanhã às 9h15`. Experimente `busque azul nos arquivos` na área de trabalho da HULI. A busca fica no servidor. Antes de aprovar uma escrita ou edição, role a prévia para conferir todo o conteúdo novo ou os dois trechos da substituição.
 
 **Consultar o que foi registrado.** No modo Local, pergunte “O que você lembra do teste?” para buscar fatos e trechos da conversa. A busca dá prioridade aos fatos encontrados. O histórico respeita o assunto selecionado. Para ver o valor que entrou no caixa, pergunte “Quanto foi a despesa de teste?” ou “Qual foi o valor do lançamento 1?”. As consultas reconhecidas usam o banco local, inclusive com o Ollama ocupado ou desligado.
 
@@ -119,9 +125,11 @@ A abertura atua no computador Windows que está executando o servidor da HULI, n
 
 ### Central de monitoramento
 
+Para confirmar a saúde do MEDYNX, cadastre um endereço HTTPS público do seu aplicativo que devolva HTTP 2xx com `{"ok":true}` ou `{"status":"ok"}` e preencha **Texto esperado** com `json:ok`. Quando os dois campos existem, ambos precisam indicar sucesso. Uma página de verificação do navegador recebe o estado inconclusivo. O endereço inicial do site pode exigir JavaScript. A rota de saúde precisa existir no próprio MEDYNX.
+
 Abra **Central**. Para o OSSisten, preencha o endereço HTTPS público. No MEDYNX você pode trocar o endereço inicial por uma rota de saúde pública própria. Selecione um trecho estável da resposta como “Entrar” ou “ok”, escolha o intervalo entre 5 e 1.440 minutos e use **Salvar e ativar**. O cadastro do painel prevalece sobre o endereço do `.env`. Também é possível fornecer `HULI_OSSISTEN_URL` antes do primeiro cadastro.
 
-Use **Verificar agora**, **Atualizar** e **Pausar**. As oito últimas leituras mostram data, tempo de resposta e resultado. A contagem de 24 horas mede amostras positivas entre as consultas feitas, incluindo as manuais. O histórico detalhado é mantido por sete dias. Falha de conexão, texto esperado ausente e páginas com desafio JavaScript recebem indicadores próprios. O teste externo verifica o conteúdo público acessível. Verificar banco, login e funções internas exige uma rota de saúde oferecida pelo próprio serviço. Use somente um endereço público sem chaves ou dados pessoais.
+Use **Verificar agora**, **Atualizar** e **Pausar**. As oito últimas leituras mostram data, tempo de resposta e resultado. A contagem de 24 horas mostra verificações positivas, inconclusivas e falhas, incluindo as consultas manuais. Uma alternância entre desafios do navegador e ausência de resposta continua inconclusiva e gera um único aviso enquanto durar essa situação. O histórico detalhado é mantido por sete dias. Falha de conexão, texto esperado ausente e páginas com desafio JavaScript recebem indicadores próprios. O teste externo verifica o conteúdo público acessível. Verificar banco, login e funções internas exige uma rota de saúde oferecida pelo próprio serviço. Use somente um endereço público sem chaves ou dados pessoais.
 
 ### Avisos automáticos no WhatsApp Business
 
@@ -132,12 +140,13 @@ Reinicie. Em **Central**, use **Revisar ativação**, confira na Meta o texto ex
 ## Árvore do projeto
 
 ```text
-HULI-6.3.2/
+HULI-6.3.3/
 ├── .env.example
 ├── .gitignore
 ├── ATIVAR_VOZ_FEMININA.bat
 ├── ATUALIZAR_HULI.bat
 ├── INICIAR_HULI.bat
+├── INICIAR_HULI_LEVE.bat
 ├── README.md
 ├── ROTEIRO.md
 ├── VERIFICACAO.md
@@ -216,6 +225,7 @@ HULI-6.3.2/
 └── tests/
     ├── conftest.py
     ├── test_62.py
+    ├── test_633.py
     ├── test_actions.py
     ├── test_api.py
     ├── test_brain.py
@@ -280,9 +290,9 @@ Com `HULI_ENGINE=ollama` e `HULI_OLLAMA_MODEL=qwen3:8b`, inicie a HULI. Se o ser
 | --- | --- | --- |
 | [Qwen3 8B](https://ollama.com/library/qwen3:8b), padrão, download em torno de 5,2 GB | Conversa, português e explicações breves por voz | Comece aqui. A primeira resposta inclui o carregamento. Meça a demora no seu Ryzen. |
 | [Qwen3 14B](https://ollama.com/library/qwen3:14b), em torno de 9,3 GB | Revisões mais complexas e textos técnicos locais | Tende a lidar melhor com instruções longas e nuances de português, com mais RAM e tempo de CPU por resposta. |
-| [Qwen3 4B](https://ollama.com/library/qwen3:4b) | Notebook limitado ou voz com muita espera | Menor latência provável, com mais chances de perder detalhes em tarefas complexas. |
+| [Qwen3 4B Instruct](https://ollama.com/library/qwen3:4b-instruct), cerca de 2,5 GB | Notebook limitado ou voz com muita espera | Menor latência provável, com mais chances de perder detalhes em tarefas complexas. |
 
-Os tamanhos são dos modelos publicados. A memória de execução também inclui o contexto e as estruturas de inferência. Planeje para CPU e RAM, sem contar com aceleração da RX 550 de 4 GB. O desempenho depende da geração exata do Ryzen 5, do contexto e de outros serviços. A HULI limita a uma geração local por vez, pede 8.192 tokens de contexto, até 768 de saída e desliga a etapa extra de reflexão do Qwen3 para favorecer conversa. Na conversa sem ferramentas, a HULI lê blocos do Ollama enquanto ele escreve e envia ao cliente a resposta completa. O limite padrão de 90 segundos vale para a espera por dados, incluindo o início da geração. A HULI também verifica um limite de cinco minutos a cada linha recebida. Uma resposta interrompida fica fora do histórico. Aumente `HULI_OLLAMA_TIMEOUT` até 300 se necessário. Modelos médios locais geralmente têm menor capacidade que grandes modelos de nuvem, especialmente em raciocínio longo e código amplo.
+Os tamanhos são dos modelos publicados. A memória de execução também inclui o contexto e as estruturas de inferência. Planeje para CPU e RAM, sem contar com aceleração da RX 550 de 4 GB. O desempenho depende da geração exata do Ryzen 5, do contexto e de outros serviços. A HULI limita a uma geração local por vez, pede 8.192 tokens de contexto, até 768 de saída e desliga a etapa extra de reflexão do Qwen3 para favorecer conversa. Em conversas curtas, a HULI reduz o histórico e as referências enviadas ao modelo local. O navegador mostra os blocos de texto enquanto chegam. Somente a resposta concluída entra no histórico. O limite padrão de 90 segundos vale para a espera por dados, incluindo o início da geração. A HULI também verifica um limite de cinco minutos a cada linha recebida. Uma resposta interrompida fica fora do histórico. Aumente `HULI_OLLAMA_TIMEOUT` até 300 se necessário. Modelos médios locais geralmente têm menor capacidade que grandes modelos de nuvem, especialmente em raciocínio longo e código amplo.
 
 Para trocar, execute `ollama pull qwen3:14b`, altere apenas `HULI_OLLAMA_MODEL=qwen3:14b` e reinicie a HULI. Observe a alocação com `ollama ps`. Em textos grandes, divida o conteúdo em trechos, pois o servidor aceita 16.000 caracteres, mas a janela do modelo é contada em tokens e inclui memória e instruções.
 
@@ -343,7 +353,7 @@ Para testar: reinicie a HULI, escreva `liste os arquivos`, depois `crie o arquiv
 | `Tempo em São Paulo` | Temperatura, sensação e previsão de chuva da Open-Meteo |
 | `Pesquise Python` ou `preço de cafeteira francesa` | Até cinco links e trechos públicos encontrados |
 | `Leia a página https://example.org` | Extrai texto estático. Não usa login nem executa JavaScript |
-| `Compare https://example.org e https://example.com` | Mostra trechos e calcula a diferença se ambos exibirem preços em reais. O primeiro valor pode ser uma parcela |
+| `Compare https://example.org e https://example.com` | Prioriza preços identificados como Pix ou à vista e ignora formatos comuns de parcela. Calcula a diferença com um preço inequívoco por página. Confira a oferta e o frete |
 | `MEDYNX está no ar?` ou `status https://example.org` | Testa resposta pública. HTTP 200 com verificação de navegador é inconclusivo para o aplicativo |
 | `Vigie https://example.org a cada 30 minutos` | Registra um monitor persistente de estado HTTP e texto visível, com intervalo entre 5 e 1.440 minutos |
 | `Rotinas` e `parar monitor 1` | Lista horário, última resposta e IDs dos monitores ativos, ou desativa um deles |
@@ -355,7 +365,7 @@ Para testar: reinicie a HULI, escreva `liste os arquivos`, depois `crie o arquiv
 
 A cada 30 segundos o processo verifica o que venceu. O padrão de `HULI_MORNING` é `07:00` no fuso configurado. Após reinício, o resumo atrasado chega uma vez no mesmo dia. A preferência salva por comando prevalece sobre o arquivo. O monitor inicial usa `HULI_MEDYNX_URL=https://medynx.site.je/?i=1` a cada 15 minutos. Uma primeira falha, mudança ou recuperação cria aviso na HULI. O monitor guarda o estado e uma impressão do texto. Em páginas que exigem navegador, prefira apontar para um endpoint público de saúde que retorne só o estado do serviço. Para desligar o monitor inicial, deixe o endereço vazio no `.env`. Avisos ficam no banco até a consulta e dispensa pelo painel ou terminal.
 
-**Privacidade das consultas.** Em modo Local, comandos explícitos de busca enviam os termos ao DuckDuckGo ou, se preencher `HULI_BRAVE_KEY`, à API Brave. O clima envia a cidade à Open-Meteo. Use dados públicos. Sites recebem a consulta HTTPS e podem limitar robôs, exigir navegador ou mudar seu formato. O modo Privado bloqueia consultas externas daquele pedido. Rotinas já agendadas continuam independentes. Para desligar os conectores de internet, monitores e contas use `HULI_INTERNET=false`. Para uso totalmente offline, mantenha também `HULI_OPENAI_ENABLED=false` e um motor local. Fontes [Open-Meteo](https://open-meteo.com/en/docs) e [Brave](https://api-dashboard.search.brave.com/documentation/services/web-search).
+**Privacidade das consultas.** Em modo Local, comandos explícitos de busca enviam os termos ao DuckDuckGo ou, se preencher `HULI_BRAVE_KEY`, à API Brave. Se o DuckDuckGo não retornar resultados legíveis, a HULI pode consultar a Wikipédia em português para buscas gerais, indicando a fonte. Para buscas de preço e atualidades há filtros que pulam essa alternativa. Se a leitura falhar, um link permite abrir a busca no Google com um clique. O clima envia a cidade à Open-Meteo. Use dados públicos. Sites recebem a consulta HTTPS e podem limitar robôs, exigir navegador ou mudar seu formato. O modo Privado bloqueia consultas externas daquele pedido. Rotinas já agendadas continuam independentes. Para desligar os conectores de internet, monitores e contas use `HULI_INTERNET=false`. Para uso totalmente offline, mantenha também `HULI_OPENAI_ENABLED=false` e um motor local. Fontes [Open-Meteo](https://open-meteo.com/en/docs) e [Brave](https://api-dashboard.search.brave.com/documentation/services/web-search).
 
 ### Google Agenda e Gmail
 
@@ -491,6 +501,7 @@ O HTML e seus arquivos estáticos são públicos. Todas as rotas de `/api/`, inc
 | PUT /api/monitors | `label`, `url`, `minutes` e `expected` opcional | Configura MEDYNX ou OSSisten |
 | POST /api/transcribe | WAV PCM mono 16 kHz | Apenas transcrição, sem executar a frase |
 | GET /api/health | — | Processo, acesso ao banco, perfil e capacidade de voz. A disponibilidade do Ollama é verificada ao conversar. |
+| POST /api/chat?stream=true | Mesmo corpo do chat | NDJSON com uma linha por evento. `delta` traz texto provisório, `waiting` indica espera e `result` traz a resposta final completa. Trate `error` ou desconexão como interrupção e confira o estado antes de repetir uma ação. |
 | POST /api/chat | `{"text":"oi","scope":"local","topic":"Obra","audio":false}` | `text`, `source` e, quando solicitado, `audio_wav` em base64 ou `audio_warning`. Pode haver `proposal` (créditos) ou `hand_proposal` (mãos). |
 | POST /api/audio | Corpo binário WAV, WebM, MP4, Ogg, FLAC ou MP3 com MIME de áudio. Opções `?scope=local&reply_audio=true&topic=Obra` | Transcrição em `transcript`, texto, origem e WAV quando disponível. Aceita só local ou private. |
 | POST /api/speech | `{"text":"Olá","profile":""}` até 2.000 caracteres | Binário audio/wav do sintetizador instalado |
@@ -711,7 +722,7 @@ Referências — [SQLite em Python](https://docs.python.org/3/library/sqlite3.ht
 
 ## 9. Celular e notebook em casa e na rua
 
-Recomendação para a HULI 6.3.2 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
+Recomendação para a HULI 6.3.3 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
 
 1. Instale o [Tailscale no Ubuntu](https://tailscale.com/docs/install/linux) e abra a URL de autenticação exibida por `tailscale up`. No celular e no notebook, instale o aplicativo e entre na mesma rede privada.
 2. No painel do Tailscale, habilite DNS da rede e certificados HTTPS se solicitado. Restrinja o acesso à máquina e à porta HTTPS aos seus dispositivos ou à sua identidade.

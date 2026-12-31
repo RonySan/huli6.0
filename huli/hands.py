@@ -390,10 +390,9 @@ class Hands:
                 if target.is_file()
                 else "criar um arquivo novo"
             )
-            shown = content[:2_000] + ("\n… conteúdo cortado na prévia." if len(content) > 2_000 else "")
             return (
                 f"Escrever em {self._relative(target)} ({state}, "
-                f"{len(content)} caracteres):\n---\n{shown}\n---"
+                f"{len(content)} caracteres):\n---\n{content}\n---"
             )
         if tool == "edit_file":
             target = self.resolve(args.get("path", ""))
@@ -402,6 +401,8 @@ class Hands:
             old, new = args.get("old", ""), args.get("new", "")
             if not isinstance(old, str) or not old or not isinstance(new, str):
                 raise HandError("Informe o trecho atual e o trecho novo.")
+            if max(len(old), len(new)) > MAX_WRITE_CHARS:
+                raise HandError("Divida a edição em trechos de até 100.000 caracteres.")
             try:
                 count = target.read_text(encoding="utf-8").count(old)
             except (UnicodeDecodeError, OSError):
@@ -411,7 +412,8 @@ class Hands:
             if count > 1:
                 raise HandError("Esse trecho aparece mais de uma vez; dê mais contexto.")
             return (
-                f"Editar {self._relative(target)}:\ntrocar:\n{old[:1_000]}\npor:\n{new[:1_000]}"
+                f"Editar {self._relative(target)}:\ntrocar ({len(old)} caracteres):\n{old}"
+                f"\npor ({len(new)} caracteres):\n{new}"
             )
         if tool == "make_folder":
             target = self.resolve(args.get("path", ""))
@@ -538,8 +540,38 @@ def _clean_path(text):
     return text.strip().strip("\"'").rstrip("?.").strip()
 
 
+def file_search(text):
+    """Buscas na área local têm prioridade sobre a pesquisa pública."""
+    command = re.fullmatch(
+        r"(?:busque|buscar|procure|procurar|pesquise|pesquisar|encontre)"
+        r"\s+(?:(?:por|o texto|a palavra|o termo)\s+)?(.+)",
+        text.strip(), re.I,
+    )
+    if not command:
+        return None
+    value = command[1].strip()
+    scope = r"(?:(?:nos|em|em meus|nos meus) arquivos|na [áa]rea de trabalho)"
+    prefix = re.fullmatch(
+        r"(?:texto )?" + scope + r"(?:[: ]+(?:(?:por|o texto|a palavra|o termo) )?(.*))?",
+        value, re.I,
+    )
+    suffix = re.fullmatch(r"(.+?)\s+" + scope + r"[.?!]?", value, re.I)
+    if prefix or suffix:
+        query = (prefix or suffix)[1] or ""
+    elif re.fullmatch(r"(?:busque|buscar|procure|procurar)\s+(?:por\s+)?[\"'].+[\"']", text, re.I):
+        query = value
+    elif re.search(r"\b(?:nos?|em|na|dos?) (?:meus? )?arquivos?\b", value, re.I):
+        # Uma busca local incompleta também deve parar antes da pesquisa pública.
+        query = ""
+    else:
+        return None
+    return "search_text", {"query": query.strip().strip("\"'“”")}
+
+
 def parse(text):
     """Reconhece pedidos diretos em português. Devolve (ferramenta, argumentos)."""
+    if search := file_search(text):
+        return search
     patterns = [
         (r"(?:rode|rodar|execute|executar)\s+(?:os\s+)?testes(?:\s+em\s+(\S+))?",
          lambda m: ("run_command", {"command": "python -m pytest -q" + (f" {m[1]}" if m[1] else "")})),
@@ -551,12 +583,6 @@ def parse(text):
         (r"arquivos", lambda m: ("list_files", {"path": ""})),
         (r"(?:leia|ler|abra|abrir|mostre|mostrar)\s+(?:o\s+)?arquivo\s+(.+)",
          lambda m: ("read_file", {"path": _clean_path(m[1])})),
-        (r"(?:busque|buscar|procure|procurar)(?:\s+por)?\s+[\"'](.+?)[\"']"
-         r"(?:\s+nos arquivos|\s+na área de trabalho)?",
-         lambda m: ("search_text", {"query": m[1].strip()})),
-        (r"(?:busque|buscar|procure|procurar)(?:\s+por)?\s+(.+?)"
-         r"\s+(?:nos arquivos|na área de trabalho)",
-         lambda m: ("search_text", {"query": m[1].strip()})),
         (r"(?:crie|criar|escreva|escrever)\s+(?:um\s+|o\s+)?arquivo\s+(?:chamado\s+)?(\S+)"
          r"(?:\s+com(?:\s+o)?(?:\s+conteúdo|\s+texto)?[: ]\s*(.+))?",
          lambda m: ("write_file", {"path": _clean_path(m[1]), "content": (m[2] or "").strip()})),

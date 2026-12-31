@@ -1,6 +1,8 @@
 """Servidor HTTP de um único proprietário, com autenticação antes de ler o corpo."""
 
+import asyncio
 import base64
+import json
 import logging
 import secrets
 import threading
@@ -11,7 +13,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi import Path as RoutePath
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from starlette.concurrency import run_in_threadpool
@@ -168,7 +170,7 @@ def create_app(cfg, voice: Voice | None = None):
             "speak": voice.can_speak,
             "cloud": cfg.cloud_enabled and cfg.engine != "rules",
             "hands": True,
-            "version": "6.3.2",
+            "version": "6.3.3",
             "continuous": listener.ready,
             "profiles": list(profiles(cfg)),
             "internet": cfg.internet,
@@ -186,10 +188,52 @@ def create_app(cfg, voice: Voice | None = None):
             result["audio_warning"] = str(exc)
         return result
 
-    @app.post("/api/chat")
-    def chat(body: Message):
-        result = assistant.ask(body.text, body.scope, body.topic)
+    def answer(body, on_delta=None):
+        result = assistant.ask(body.text, body.scope, body.topic, on_delta=on_delta)
         return with_audio(result) if body.audio else result
+
+    async def events(body):
+        # Cada pedido tem sua própria fila. Um fragmento jamais vira outro comando.
+        loop = asyncio.get_running_loop()
+        queue = asyncio.Queue()
+        finished = threading.Event()
+
+        def receive(text):
+            if not finished.is_set():
+                loop.call_soon_threadsafe(queue.put_nowait, {"delta": text})
+
+        async def produce():
+            try:
+                result = await run_in_threadpool(answer, body, receive)
+                queue.put_nowait({"result": result})
+            except Exception:
+                log.error("acao=chat_interrompido")
+                queue.put_nowait(
+                    {"error": "Falha no atendimento. Confira o resultado antes de repetir."}
+                )
+
+        task = asyncio.create_task(produce())
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=5)
+                except TimeoutError:
+                    event = {"waiting": True}
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+                if "delta" not in event and "waiting" not in event:
+                    break
+        finally:
+            finished.set()
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    @app.post("/api/chat")
+    def chat(body: Message, stream: bool = False):
+        if stream:
+            return StreamingResponse(
+                events(body), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no"}
+            )
+        return answer(body)
 
     @app.get("/api/actions")
     def actions():

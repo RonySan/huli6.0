@@ -71,6 +71,7 @@ class Listener:
                 initial_prompt=(
                     self.cfg.name.title()
                     + ". Que horas são? Minhas tarefas, lembretes, saldo, gastos, pausar."
+                    " Calcule, por cento de, mais, vezes, menos."
                 ),
                 condition_on_previous_text=False,
                 without_timestamps=True,

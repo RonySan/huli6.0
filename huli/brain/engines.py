@@ -89,9 +89,10 @@ class Ollama:
         self.memory = memory
         self.url = f"http://127.0.0.1:{cfg.ollama_port}/api/"
         self.slot = BoundedSemaphore(1)
+        self.legacy_think = False
 
-    def answer(self, text, hands=None, topic=""):
-        return self._guarded(lambda: self._generate(text, hands, topic))
+    def answer(self, text, hands=None, topic="", on_delta=None):
+        return self._guarded(lambda: self._generate(text, hands, topic, on_delta))
 
     def diagnose(self):
         """Testa o modelo de verdade, sem enviar o histórico nem acionar ferramentas."""
@@ -153,7 +154,7 @@ class Ollama:
             "Abra o Ollama, confira ollama list e, se necessário, rode ollama serve."
         )
 
-    def _chat(self, messages, hands, limit=768):
+    def _chat(self, messages, hands, limit=768, on_delta=None):
         payload = {
             "model": self.cfg.model,
             # O servidor recebe a conversa por partes. As ferramentas exigem JSON completo.
@@ -169,21 +170,54 @@ class Ollama:
         }
         if hands is not None:
             payload["tools"] = hands.schemas()
+        if self.legacy_think:
+            # O template legado inicia a reflexão dentro da resposta normal.
+            # Retenha o texto até identificar onde começa a resposta ao usuário.
+            payload["messages"] = [dict(m) for m in messages]
+            for item in reversed(payload["messages"]):
+                if item["role"] == "user":
+                    item["content"] += "\n/no_think"
+                    break
+            on_delta = None
+        if on_delta and hands is None:
+            return post(self.url + "chat", payload, self.cfg.ollama_timeout, on_delta=on_delta)
         try:
-            return post(self.url + "chat", payload, self.cfg.ollama_timeout)
+            result = post(self.url + "chat", payload, self.cfg.ollama_timeout)
         except TransportError as error:
             # Modelo sem suporte a ferramentas: conversa sem as mãos.
             if hands is not None and error.status == 400:
                 payload.pop("tools")
                 payload["stream"] = True
-                return post(self.url + "chat", payload, self.cfg.ollama_timeout)
-            raise
+                result = post(self.url + "chat", payload, self.cfg.ollama_timeout)
+            else:
+                raise
+        if self.legacy_think:
+            message = result.get("message")
+            if (
+                isinstance(message, dict)
+                and isinstance(message.get("content"), str)
+                and message["content"]
+                and not message.get("thinking")
+            ):
+                _, marker, reply = message["content"].partition("</think>")
+                if not marker:
+                    raise EngineError(
+                        "A versão antiga do Qwen3 4B não separou a resposta. "
+                        "Tente o modelo qwen3:4b-instruct pelo modo leve."
+                    )
+                message["content"] = reply.lstrip()
+        return result
 
     def _check_local_model(self):
         cfg = self.cfg
         info = post(self.url + "show", {"model": cfg.model}, cfg.ollama_timeout)
         if info.get("remote_host") or info.get("remote_model") or "cloud" in cfg.model.lower():
             raise EngineError("Escolha um modelo baixado para execução local.")
+        # Algumas edições antigas iniciam uma reflexão mesmo com think=False.
+        template = info.get("template") or ""
+        self.legacy_think = cfg.model == "qwen3:4b" and template.rfind("<think>") > template.rfind(
+            "</think>"
+        )
 
     def summarize(self, excerpts):
         """A caixa de entrada nunca recebe acesso às mãos nem ao histórico."""
@@ -205,7 +239,7 @@ class Ollama:
 
         return self._guarded(generate)
 
-    def _generate(self, text, hands, topic):
+    def _generate(self, text, hands, topic, on_delta):
         self._check_local_model()
         # Em conversa comum, tirar as ferramentas economiza contexto e evita
         # que uma pergunta sobre um assunto seja confundida com ordem de execução.
@@ -217,15 +251,15 @@ class Ollama:
             re.IGNORECASE,
         ):
             hands = None
-        messages = context.build(self.cfg, self.memory, text, topic, hands is not None)
-        reply, proposal = self._tool_loop(messages, hands, 0)
-        if (
-            hands is None
-            and reply
-            and len(reply) <= 1100
-            and len(text) <= 1000
-            and context.writing_request(text)
-        ):
+        writing = context.writing_request(text)
+        compact = hands is None and not writing and len(text) <= 700
+        messages = context.build(
+            self.cfg, self.memory, text, topic, hands is not None, compact=compact
+        )
+        # Prévia de ferramenta e rascunho ainda sujeito a revisão têm fluxo próprio.
+        callback = on_delta if hands is None and not writing else None
+        reply, proposal = self._tool_loop(messages, hands, 0, on_delta=callback)
+        if hands is None and reply and len(reply) <= 1100 and len(text) <= 1000 and writing:
             # Só a geração local recebe a revisão. Falha de revisão não perde o rascunho.
             try:
                 reviewed, _ = self._tool_loop(context.revision(messages, reply), None, 0)
@@ -236,10 +270,10 @@ class Ollama:
             reply = context.check_draft(messages, reply)
         return reply, proposal
 
-    def _tool_loop(self, messages, hands, steps):
+    def _tool_loop(self, messages, hands, steps, on_delta=None):
         """Devolve (resposta, proposta_de_aprovação_ou_None)."""
         while True:
-            result = self._chat(messages, hands)
+            result = self._chat(messages, hands, on_delta=on_delta)
             message = result.get("message")
             if not isinstance(message, dict):
                 raise EngineError(

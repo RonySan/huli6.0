@@ -28,6 +28,9 @@ def evaluate(node, expression):
 
 
 def run(text, memory, now):
+    # O reconhecimento de voz pode pontuar uma pausa logo depois do número.
+    text = re.sub(r"(?<=\d)[,.]?\s+por\s+cento\b", "%", text, flags=re.I)
+    text = re.sub(r"(?<=\d)\s*(?:x|vezes)\s*(?=\d)", " * ", text, flags=re.I)
     match = re.fullmatch(
         r"(?:calcule|calcular|quanto (?:[eé]|d[aá]))[: ]+(.+)", text, re.IGNORECASE
     )
@@ -39,7 +42,7 @@ def run(text, memory, now):
         )
     ):
         return None
-    expression = (match[1] if match else text).strip().rstrip("?").strip()
+    expression = (match[1] if match else text).strip().rstrip("?.!").strip()
     if match and text.lower().startswith("quanto ") and not re.match(r"[\d(.,+%-]", expression):
         return None
     if len(expression)>300:

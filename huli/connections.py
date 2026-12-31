@@ -18,7 +18,7 @@ HELP = """Internet · tempo em São Paulo • pesquise café • preço de café
 Leia a página https://example.org • compare https://example.org e https://example.com
 Vigie https://example.org a cada 30 minutos • rotinas • parar monitor 1
 Agenda · agende amanhã às 15:30 visita • agenda amanhã • resumo do dia • resumo diário às 07:00
-Computador · listar programas • abra o VS Code • organize os arquivos • mova teste.txt para Pasta/teste.txt
+Computador · listar programas • abra o VS Code • busque contrato nos arquivos • organize os arquivos • mova teste.txt para Pasta/teste.txt
 Sistemas · status OSSisten • status MEDYNX • ativar alertas WhatsApp • desativar alertas WhatsApp
 Contas · agenda Google • resumir e-mails • resumir WhatsApp • ajuda contas"""
 ACCOUNT_HELP = """Agende no Google amanhã às 15:30 visita

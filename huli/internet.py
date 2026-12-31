@@ -8,6 +8,7 @@ import socket
 import ssl
 import time
 from dataclasses import dataclass
+from html import unescape
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
 
@@ -75,7 +76,7 @@ def _request(url, data, headers, deadline):
                 "POST" if data is not None else "GET",
                 path,
                 data,
-                {"User-Agent": "HULI/6.3.2", "Accept-Encoding": "identity", **headers},
+                {"User-Agent": "HULI/6.3.3", "Accept-Encoding": "identity", **headers},
             )
             with conn.getresponse() as response:
                 if 300 <= response.status < 400:
@@ -140,9 +141,9 @@ class Visible(HTMLParser):
             self.hidden += 1
         fields = dict(attrs)
         classes = (fields.get("class") or "").split()
-        if "result__snippet" in classes and self.results:
+        if {"result__snippet", "result-snippet"}.intersection(classes) and self.results:
             self.snippet = (tag, len(self.parts))
-        if tag == "a" and "result__a" in classes:
+        if tag == "a" and {"result__a", "result-link"}.intersection(classes):
             self.link = (fields.get("href") or "", len(self.parts))
 
     def handle_endtag(self, tag):
@@ -191,9 +192,48 @@ def inspect(url):
     return f"HTTP {page.status} · página respondeu", text
 
 
+def inspect_health(url):
+    """Modo opcional para uma rota pública do aplicativo que devolve JSON."""
+    page = fetch(url)
+    if not 200 <= page.status < 300:
+        return f"HTTP {page.status}", ""
+    try:
+        payload = json.loads(page.body)
+    except (ValueError, RecursionError):
+        payload = None
+    if not isinstance(payload, dict) or not ("ok" in payload or "status" in payload):
+        return f"HTTP {page.status} · saúde não verificável", ""
+    ok = payload.get("ok", True) is True and payload.get("status", "ok") == "ok"
+    if not ok:
+        return f"HTTP {page.status} · aplicação informou falha", ""
+    # Campos variáveis do serviço não devem disparar avisos de alteração.
+    return f"HTTP {page.status} · saúde confirmada", "ok"
+
+
 def read(url):
     page = fetch(url)
     return f"{page.url}\n{readable(successful(page))[:5000]}"
+
+
+def _cash_price(text):
+    """Descarta parcelas e só compara preços com uma interpretação única."""
+    values = {}
+    cash = {}
+    for price in re.finditer(r"R\$\s*(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})\b", text):
+        before = text[max(0, price.start() - 48) : price.start()].lower()
+        after = text[price.end() : price.end() + 36].lower()
+        if re.search(r"(?:\d+\s*x|parcelas?|frete)(?:\s+de)?[: ]*$", before):
+            continue
+        if re.match(r"\s*(?:por parcela|/m[eê]s|mensais|cada parcela)\b", after):
+            continue
+        amount = int(price[1].replace(".", "")) * 100 + int(price[2])
+        values[amount] = price[0]
+        if re.search(r"(?:[àa] vista|pix)[: ]*$", before) or re.match(
+            r"\s*(?:[àa] vista|no pix)\b", after
+        ):
+            cash[amount] = price[0]
+    choices = cash or values
+    return next(iter(choices.items())) if len(choices) == 1 else None
 
 
 def compare(first, second):
@@ -202,11 +242,11 @@ def compare(first, second):
     for url in (first, second):
         page = fetch(url)
         body = readable(successful(page))
-        price = re.search(r"R\$\s*(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})\b", body)
+        price = _cash_price(body)
         lines.append(f"{page.url}\n{body[:350]}")
         if price:
-            prices.append(int(price[1].replace(".", "")) * 100 + int(price[2]))
-            lines.append("Primeiro valor encontrado: " + price[0])
+            prices.append(price[0])
+            lines.append("Preço identificado · " + price[1])
     if len(prices) == 2:
         diff = abs(prices[0] - prices[1])
         cheaper = "Iguais" if not diff else f"Menor valor na página {prices.index(min(prices)) + 1}"
@@ -214,13 +254,49 @@ def compare(first, second):
             f"{cheaper}. Diferença de R$ {diff // 100},{diff % 100:02}. Confira parcelas e frete."
         )
     else:
-        lines.append("Não identifiquei dois preços em reais para calcular a diferença.")
+        lines.append(
+            "Preciso de um preço único por página. Confira se há parcelas ou mais de uma oferta."
+        )
     return "\n".join(lines)
+
+
+def _public_search(query):
+    """A busca de verbetes é uma alternativa identificada, sem chave de API."""
+    url = "https://html.duckduckgo.com/html/?" + urlencode({"q": query, "kl": "br-pt"})
+    parser = Visible()
+    try:
+        parser.feed(successful(fetch(url)))
+    except (HandError, ValueError):
+        pass
+    if parser.results:
+        return parser.results, parser.excerpts, ""
+    # Um verbete não confirma preço, notícia recente nem disponibilidade.
+    if re.search(
+        r"\b(?:pre[cç]os?|ofertas?|not[ií]cias?|hoje|agora|cota[cç][aã]o|quanto custa)\b",
+        query,
+        re.I,
+    ):
+        return [], {}, ""
+    params = urlencode({"action": "query", "list": "search", "srsearch": query, "format": "json"})
+    results = []
+    snippets = {}
+    try:
+        response = json.loads(successful(fetch("https://pt.wikipedia.org/w/api.php?" + params)))
+        for entry in response["query"]["search"][:5]:
+            destination = "https://pt.wikipedia.org/wiki/" + quote(
+                entry["title"].replace(" ", "_"), safe=""
+            )
+            results.append((entry["title"], destination))
+            snippets[destination] = unescape(re.sub(r"<[^>]+>", "", entry.get("snippet", "")))
+    except (HandError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return [], {}, ""
+    return results, snippets, "Busca geral indisponível. Verbetes da Wikipédia em português\n\n"
 
 
 def search(query, key=""):
     if len(query) > 350:
         raise HandError("Reduza a busca para até 350 caracteres.")
+    intro = ""
     if key:
         url = "https://api.search.brave.com/res/v1/web/search?" + urlencode(
             {"q": query, "country": "br", "count": 5}
@@ -230,13 +306,12 @@ def search(query, key=""):
         results = [(r["title"], r["url"]) for r in rows]
         snippets = {r["url"]: re.sub(r"<[^>]+>", "", r.get("description", "")) for r in rows}
     else:
-        url = "https://html.duckduckgo.com/html/?" + urlencode({"q": query, "kl": "br-pt"})
-        parser = Visible()
-        parser.feed(successful(fetch(url)))
-        results = parser.results
-        snippets = parser.excerpts
+        results, snippets, intro = _public_search(query)
     if not results:
-        return "Busca sem resultados legíveis. Tente outro termo ou configure a busca Brave."
+        return (
+            "Não consegui ler os resultados. Abrir a pesquisa no navegador\nhttps://www.google.com/search?"
+            + urlencode({"q": query})
+        )
     items = {}
     for title, url in results:
         if url not in items:
@@ -244,7 +319,7 @@ def search(query, key=""):
             items[url] = f"{title[:180]}\n{excerpt}\n{url[:800]}"
         if len(items) == 5:
             break
-    return "\n\n".join(items.values())
+    return intro + "\n\n".join(items.values())
 
 
 def weather(city):

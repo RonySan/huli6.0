@@ -139,7 +139,7 @@ def local_items(memory, query, topic, now):
     return "\n".join(lines)
 
 
-def build(cfg, memory, text, topic, use_tools):
+def build(cfg, memory, text, topic, use_tools, *, compact=False):
     now = datetime.now(ZoneInfo(cfg.tz))
     local = topic is not None
     name = name_for(memory, cfg.user) if local else cfg.user
@@ -159,6 +159,16 @@ def build(cfg, memory, text, topic, use_tools):
         "Você não tem acesso direto ao caixa. Nunca deduza valores de despesas ou saldos "
         "pessoais pelo histórico. Para consultar, indique o comando 'balanço do mês'. "
     )
+    light = compact and cfg.model == "qwen3:4b-instruct"
+    if light:
+        system = (
+            f"Você é {cfg.name}, assistente de {name}. Hoje é {DAYS[now.weekday()]}, "
+            f"{now:%d/%m/%Y às %H:%M} ({cfg.tz}). {cfg.tone} Responda em português brasileiro "
+            "com poucas frases naturais. Use o contexto recente e prefira a última correção. "
+            "Comece com uma solução concreta. Pergunte só se faltar um dado essencial. "
+            "Não invente memórias, consultas, ações nem valores financeiros pessoais. "
+            "Para consultar o caixa, indique 'balanço do mês'. "
+        )
     if use_tools:
         system += (
             "Use ferramentas de arquivo apenas quando solicitado. Escrever, apagar e rodar "
@@ -180,7 +190,11 @@ def build(cfg, memory, text, topic, use_tools):
             "a causa, a solução ou uma promessa. Pergunte o que ainda precisa ser confirmado."
         )
     # Reserva espaço para saída e ferramentas. Caracteres são uma aproximação de tokens.
-    available = max(0, 15000 - len(text) - (2000 if use_tools else 0))
+    # Em conversa curta, a CPU processa menos texto antes da primeira palavra.
+    window = 15000
+    if compact:
+        window = 2000 if light else 3600
+    available = max(0, window - len(text) - (2000 if use_tools else 0))
     history = []
     if local and available:
         history = memory.history(topic=topic, budget=min(7200, int(available * 0.60)))

@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)
 """
 
 
+def inconclusive(status):
+    return bool(status and ("não verificável" in status or status == "sem resposta verificável"))
+
+
 def stamp(now):
     return now.astimezone(UTC).isoformat()
 
@@ -157,9 +161,11 @@ class Routines:
                 if row:
                     for key in ("id", "url", "minutes", "checked", "last_status", "enabled"):
                         item[key] = row[key]
+                    db.create_function("inconclusive", 1, inconclusive)
                     stats = db.execute(
-                        """SELECT count(*) AS samples,sum(passed) AS good
-                                    FROM probes WHERE watch=? AND checked>=?""",
+                        """SELECT count(*) AS samples,coalesce(sum(passed),0) AS good,
+                            coalesce(sum(inconclusive(status)),0) AS unknown
+                            FROM probes WHERE watch=? AND checked>=?""",
                         (row["id"], since),
                     ).fetchone()
                     item.update(dict(stats))
@@ -270,16 +276,18 @@ class Routines:
             and datetime.fromisoformat(row["checked"]) + timedelta(minutes=row["minutes"]) > now
         ):
             return
+        with self.memory.connect() as db:
+            expected = setting(db, "expected_" + row["label"])
+        health = expected.casefold() == "json:ok"
         started = time.monotonic()
         try:
-            status, content = internet.inspect(row["url"])
+            inspect = internet.inspect_health if health else internet.inspect
+            status, content = inspect(row["url"])
         except (HandError, ValueError):
             status, content = "sem resposta verificável", ""
         latency = round((time.monotonic() - started) * 1000)
-        with self.memory.connect() as db:
-            expected = setting(db, "expected_" + row["label"])
         passed = bool(content)
-        if expected and content:
+        if expected and content and not health:
             passed = expected.casefold() in content.casefold()
             status = status.split(" · ")[0] + (
                 " · texto confirmado" if passed else " · texto esperado ausente"
@@ -288,6 +296,9 @@ class Routines:
             hashlib.sha256(content.encode()).hexdigest() if content else row["fingerprint"]
         )
         changed = row["last_status"] != status if row["checked"] else not passed
+        # Desafio de navegador e ausência de resposta são a mesma situação incerta.
+        if inconclusive(row["last_status"]) and inconclusive(status):
+            changed = False
         if content and row["fingerprint"] and row["fingerprint"] != fingerprint:
             changed = True
             detail = "conteúdo mudou · " + status
@@ -311,7 +322,12 @@ class Routines:
             if updated and changed:
                 notice(db, f"{row['label']} · {detail}\n{row['url']}", now)
         log.info("acao=monitor id=%s alteracao=%s", row["id"], bool(changed))
-        return f"{row['label']} · {status} · {latency} ms\n{row['url']}"
+        hint = (
+            "\nResultado inconclusivo. Confira a página no navegador ou configure uma rota de saúde na Central."
+            if inconclusive(status)
+            else ""
+        )
+        return f"{row['label']} · {status} · {latency} ms\n{row['url']}{hint}"
 
     def tick(self, now):
         with self.lock:

@@ -51,7 +51,8 @@ nav [aria-current] {background:#152e30;color:var(--mint)}
 .suggestions {display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:28px}
 .suggestions button,#more {border-color:var(--line);background:var(--panel);border-radius:30px}
 .suggestions button:hover {border-color:var(--mint)}
-article {max-width:94%;white-space:pre-wrap;word-break:break-word}
+article,.draft {max-width:94%;white-space:pre-wrap;word-break:break-word}
+article a {color:var(--mint);overflow-wrap:anywhere}
 article.mine {background:#203540;border-radius:18px 18px 4px 18px;padding:12px 17px;align-self:flex-end}
 article small {display:block;color:var(--mint);margin-bottom:5px}
 article button, .entry button {padding:.25rem .5rem;color:var(--muted);font-size:.8rem}

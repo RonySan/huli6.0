@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title HULI 6.3.2
+title HULI 6.3.3
 if not exist "iniciar_huli.py" (
     echo Extraia todos os arquivos do ZIP na mesma pasta antes de iniciar.
     pause

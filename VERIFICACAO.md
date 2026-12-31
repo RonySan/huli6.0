@@ -1,6 +1,21 @@
-# Autoverificação da HULI 6.3.2
+# Autoverificação da HULI 6.3.3
 
 Esta matriz liga os requisitos ao código entregue. Os testes foram executados em Linux com Python 3.12. O objetivo é distinguir o comportamento observado das partes que ainda dependem dos seus aparelhos e das suas contas.
+
+## Testes da HULI 6.3.3
+
+A suíte passou com 197 testes e avisos tratados como erros. Os 17 casos de `tests/test_633.py` cobrem os novos comportamentos. Os testes usaram dados descartáveis.
+
+| Cenário | Resultado observado |
+| --- | --- |
+| Navegador e terminal | Chrome Headless em 1280, 390 e 360 px e cliente de terminal acessaram o servidor de testes. A consulta pelo valor de uma despesa de R$ 1,00 leu o lançamento real. |
+| Conversa com Ollama em CPU | Com 12 trocas anteriores no mesmo assunto, a primeira pergunta começou a aparecer em 50,83 s com Qwen3 8B e em 20,41 s com Qwen3 4B Instruct no modo leve. As duas respostas terminaram em 54,70 s e 22,26 s, respectivamente. São amostras isoladas no ambiente de teste. O tempo varia com o hardware, o contexto e o reaproveitamento do modelo. |
+| Texto progressivo | No navegador, as duas perguntas consecutivas em cada modelo mostraram texto antes da mensagem final. A suíte simulou perda de conexão e conferiu que o histórico só recebe trocas completas. |
+| Voz | O microfone virtual do Chrome recebeu áudio sintético em português. A escuta ignorou um pedido sem chamada, reconheceu “Huli, que horas são?” e “Huli, minhas tarefas”, reproduziu as duas respostas com a voz Helena e voltou a ouvir. Também reconheceu “Huli, calcule quinze por cento de duzentos” com resultado 30. Teste físico pendente no notebook. |
+| Prazos e arquivos | Cobertura de virada do ano, 23:59 como horário padrão, hora inválida, busca restrita à pasta e prévia completa antes de gravar. |
+| Internet e preço | O processamento de respostas reais salvas do DuckDuckGo e da Wikipédia foi conferido separadamente da rede. A suíte simulou indisponibilidade, páginas com parcelas e preços conflitantes. O acesso direto a esses sites depende da rede e da resposta de cada serviço. |
+| MEDYNX | Foram simulados desafios do navegador, interrupções e respostas de saúde em JSON. O endereço inicial ainda requer validação externa. A HULI precisa de uma rota fornecida pelo próprio sistema para confirmar a saúde da aplicação. |
+| Atualização | O script Python foi executado em diretórios temporários em Linux com a estrutura de pastas do Windows. Sobre cópias de 6.3.1 e 6.3.2, verificamos token, perfil, backup do banco, restauração, histórico e consulta de uma despesa mesmo com uma resposta antiga incorreta no histórico. A execução dos arquivos BAT no Windows depende do computador de destino. |
 
 ## Testes da HULI 6.3.2
 

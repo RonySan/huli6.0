@@ -92,8 +92,8 @@ def install_voice(python, target):
     )
 
 
-def model_download(target):
-    model = read_env(target / ".env", "HULI_OLLAMA_MODEL", "qwen3:8b")
+def model_download(target, model=None):
+    model = model or read_env(target / ".env", "HULI_OLLAMA_MODEL", "qwen3:8b")
     if not re.fullmatch(r"[a-zA-Z0-9][\w./:-]{0,120}", model) or "cloud" in model.lower():
         print("Confira HULI_OLLAMA_MODEL para baixar um modelo local.")
         return
@@ -140,7 +140,7 @@ def main():
             check=True,
         )
     update(SOURCE, TARGET, backup)
-    print("HULI 6.3.2 atualizada. Cópia privada em", backup)
+    print("HULI 6.3.3 atualizada. Cópia privada em", backup)
     if not env.exists():
         subprocess.run([python, "preparar.py"], cwd=TARGET, check=True)
     try:
@@ -162,4 +162,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--modelo-leve"]:
+        model_download(SOURCE, "qwen3:4b-instruct")
+    elif len(sys.argv) == 1:
+        main()
+    else:
+        raise SystemExit("Opção desconhecida.")

@@ -9,7 +9,7 @@ from . import desktop, dialogue
 from .brain.engines import EngineError
 from .brain.router import Router
 from .connections import HELP, Connections
-from .hands import READ_TOOLS, HandError, Hands, parse
+from .hands import READ_TOOLS, HandError, Hands, file_search, parse
 from .memory import Memory
 from .recall import plain
 from .skills import ledger
@@ -29,7 +29,7 @@ class Assistant:
         self.follow_up = FollowUp()
         self.connections = Connections(self)
 
-    def ask(self, text, scope="local", topic=""):
+    def ask(self, text, scope="local", topic="", *, on_delta=None):
         text = re.sub(
             rf"^{re.escape(self.cfg.name)}[,\s:]+", "", text.strip(), flags=re.IGNORECASE
         ).strip()
@@ -57,7 +57,7 @@ class Assistant:
                 return {"source": "memória", "text": found}
             family, remaining = dialogue.family_request(text)
             if family:
-                return self._remember_family(family, remaining, topic, now)
+                return self._remember_family(family, remaining, topic, now, on_delta)
             statement = dialogue.profile_statement(text)
             if statement:
                 slot, record, reply = statement
@@ -95,6 +95,8 @@ class Assistant:
                 re.IGNORECASE,
             ):
                 return {"source": "notas", "text": "Que termo devo procurar nas notas?"}
+            if search := file_search(text):
+                return self._hands_command(text, search)
             connected = self.connections.ask(text, scope, now)
             if connected is not None:
                 return connected
@@ -112,7 +114,7 @@ class Assistant:
             # As mãos só existem no motor local: conteúdo de arquivo nunca
             # acompanha uma tarefa para a nuvem.
             source, answer, hand_proposal = self.brain.local_answer(
-                text, self.hands, topic if scope == "local" else None
+                text, self.hands, topic if scope == "local" else None, on_delta=on_delta
             )
             if hand_proposal:
                 return self._approval(hand_proposal)
@@ -126,7 +128,7 @@ class Assistant:
         log.info("acao=responder origem=%s modo=%s", source, scope)
         return {"text": answer, "source": source}
 
-    def _remember_family(self, family, remaining, topic, now):
+    def _remember_family(self, family, remaining, topic, now, on_delta):
         # O perfil já estará persistido se o modelo demorar ou estiver desligado.
         ids = self.memory.set_profiles({key: record for key, (record, _) in family.items()})
         log.info("acao=perfil_atualizado quantidade=%d", len(ids))
@@ -138,7 +140,9 @@ class Assistant:
         report = ledger.query(remaining, self.memory, now)
         if report:
             return {"source": "finanças", "text": confirmation + "\n\n" + report}
-        source, answer, _ = self.brain.local_answer(remaining, hands=None, topic=topic)
+        source, answer, _ = self.brain.local_answer(
+            remaining, hands=None, topic=topic, on_delta=on_delta
+        )
         if source == "ollama" or self.cfg.engine == "rules":
             self.memory.exchange(remaining, self.cfg.name, answer, topic)
         return {"source": source, "text": confirmation + "\n\n" + answer}
@@ -154,9 +158,9 @@ class Assistant:
             ),
         }
 
-    def _hands_command(self, text):
+    def _hands_command(self, text, parsed=None):
         """Pedidos diretos em português; leitura executa, escrita propõe."""
-        parsed = parse(text)
+        parsed = parsed or parse(text)
         try:
             if parsed is None:
                 result = desktop.route(self.hands, text)

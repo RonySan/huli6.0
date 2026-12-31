@@ -1,4 +1,4 @@
-# Como estudar a HULI 6.3.2
+# Como estudar a HULI 6.3.3
 
 Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para criar o banco de treino, defina `HULI_DB=data/estudo.sqlite3` e reinicie. Abra o servidor em uma janela e o terminal em outra. A cada etapa, faça uma mudança pequena, execute os testes e observe o que realmente mudou.
 
@@ -122,7 +122,11 @@ Construa uma ferramenta de controle de manutenção. Comece com “abrir OS: rev
 | `alerts.py` e `accounts.py` | Guardam a autorização e registram as tentativas de entrega | Simule um erro da Meta nos testes e verifique que o envio não é repetido |
 | `deploy/ativar-servidor.sh` | Configura os complementos do Ubuntu | Confira a unidade, os caminhos e a VPN antes de migrar |
 
-## Laboratório de conversa e memória • 6.3.2
+## Laboratório de conversa e memória • 6.3.3
+
+Execute `python -m pytest tests/test_633.py -q`. Para acompanhar a resposta progressiva, siga `_read_chat` em `huli/brain/transport.py` até `events` em `huli/api.py`. No navegador, `streamResult` recompõe uma linha por vez e `liveChat` exibe um rascunho temporário. Simule uma interrupção no teste e confira o que chega à memória.
+
+Compare a janela de contexto de `huli/brain/context.py` nos modos leve e normal. Meça separadamente a primeira palavra e o fim da resposta. Em seguida, investigue os atalhos em `huli/skills/organization.py` e `huli/hands.py` que evitam a espera pelo modelo. Em `huli/internet.py`, acompanhe uma pesquisa sem resultados legíveis e, em `huli/routines.py`, confira como uma falha de conexão é registrada na Central.
 
 Em `tests/test_local_records.py`, acompanhe uma pergunta sobre uma despesa com um valor antigo incorreto no histórico. O roteador chama `huli/skills/finances.py` e a consulta em `huli/skills/ledger.py` lê o SQLite. Teste com dois registros de mesmo nome e estorne um pelo ID. Compare o resultado com `huli/dialogue.py`, onde uma pergunta sobre uma lembrança recupera fatos e conversa. Para acompanhar a voz, siga um trecho de áudio de `huli/web/continuous.js` até `huli/speech.py` e veja como o texto retorna para a filtragem do nome antes do chat.
 

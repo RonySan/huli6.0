@@ -50,7 +50,12 @@ export function central(info, api, status, send) {
       box.append(state);
       if (latest) {
         box.append(node("p", time(latest.checked) + " · " + latest.latency + " ms"));
-        box.append(node("p", (row.good || 0) + " de " + row.samples + " verificações positivas em 24 h"));
+        const failed = row.samples - row.good - row.unknown;
+        box.append(node("p", "Em 24 h · " + row.good + " positivas · " + row.unknown +
+          " inconclusivas · " + failed + " com falha"));
+        if (row.unknown && row.enabled) {
+          box.append(node("p", "Uma verificação inconclusiva pode exigir JavaScript ou uma rota de saúde do aplicativo."));
+        }
         const history = node("details", "");
         history.append(node("summary", "Últimas verificações"));
         for (const item of row.history) {
@@ -76,6 +81,7 @@ export function central(info, api, status, send) {
     const url = field(form, "Endereço público", "url", row.url, "https://");
     url.required = true;
     const expected = field(form, "Texto esperado (opcional)", "text", row.expected, "Ex. Entrar");
+    form.append(node("p", "Para uma rota de saúde que retorne {\"status\":\"ok\"} ou {\"ok\":true}, use json:ok no campo acima."));
     expected.maxLength = 200;
     const minutes = field(form, "Intervalo em minutos", "number", row.minutes, "15");
     minutes.min = 5;

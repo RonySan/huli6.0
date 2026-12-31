@@ -28,8 +28,8 @@ def _decode(raw):
     return result
 
 
-def _read_chat(response):
-    """Cada linha do Ollama traz um fragmento. Só entregamos o turno completo."""
+def _read_chat(response, on_delta=None):
+    """A tela pode acompanhar o texto. Só um turno completo chega à memória."""
     remaining = 4_000_000
     deadline = monotonic() + 300
     chunks = []
@@ -49,12 +49,14 @@ def _read_chat(response):
         if not isinstance(message, dict) or not isinstance(message.get("content", ""), str):
             raise TransportError(reason="invalid")
         chunks.append(message.get("content", ""))
+        if on_delta and chunks[-1]:
+            on_delta(chunks[-1])
         if frame.get("done") is True:
             frame["message"] = {"role": "assistant", "content": "".join(chunks)}
             return frame
 
 
-def post(url, payload, timeout, key=None):
+def post(url, payload, timeout, key=None, *, on_delta=None):
     headers = {"Content-Type": "application/json"}
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -64,7 +66,7 @@ def post(url, payload, timeout, key=None):
             request, timeout=timeout
         ) as response:
             if payload.get("stream") is True:
-                return _read_chat(response)
+                return _read_chat(response, on_delta)
             raw = response.read(2_000_001)
         if len(raw) > 2_000_000:
             raise TransportError(reason="invalid")

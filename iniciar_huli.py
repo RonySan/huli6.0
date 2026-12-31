@@ -1,4 +1,4 @@
-"""Inicializador complementar para a HULI 6.3.2, usando apenas a biblioteca padrão."""
+"""Inicializador complementar para a HULI 6.3.3, usando apenas a biblioteca padrão."""
 import os
 import subprocess
 import sys
@@ -18,7 +18,7 @@ def find_project(base=BASE, here=HERE):
         if all((folder / name).is_file() for name in files):
             return folder
     raise RuntimeError(
-        "Não encontrei a HULI 6.3.2. Coloque os dois arquivos deste ZIP "
+        "Não encontrei a HULI 6.3.3. Coloque os dois arquivos deste ZIP "
         "na mesma pasta que servidor.py e execute novamente."
     )
 
@@ -42,6 +42,9 @@ def setup(root):
         subprocess.run([str(python), "preparar.py"], cwd=root, check=True)
     else:
         print("Para entrar, consulte o valor HULI_TOKEN em", root / ".env")
+    if os.environ.get("HULI_INICIO_LEVE") == "1":
+        subprocess.run([str(python), "-I", "atualizar_windows.py", "--modelo-leve"],
+                       cwd=root, check=True)
     return python
 
 
