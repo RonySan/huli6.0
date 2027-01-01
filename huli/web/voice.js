@@ -1,10 +1,47 @@
-// Um único adaptador para ditado local, gravação no servidor e reprodução.
+// Prepara a leitura sem mudar a mensagem que fica na tela ou no histórico.
+function spokenText(text) {
+  return text.replace(/https?:\/\/\S+/gi, "link na tela")
+    .replace(/R\$\s*([\d.]+),(\d{2})\b/g, (_, value, fraction) => {
+      const reais = value.replaceAll(".", "");
+      const cents = Number(fraction);
+      const unit = reais === "1" ? "real" : "reais";
+      const change = cents === 1 ? "1 centavo" : cents + " centavos";
+      if (!cents) return reais + " " + unit;
+      return reais === "0" ? change : reais + " " + unit + " e " + change;
+    })
+    .replace(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g, (_, hour, minute) => {
+      const time = Number(hour) + (Number(hour) === 1 ? " hora" : " horas");
+      return Number(minute) ? time + " e " + Number(minute) : time;
+    })
+    .replace(/\*\*|__|\x60/g, "")
+    .replace(/[ \t]*·[ \t]*/g, ", ")
+    .replace(/([^.!?\s])\n+/g, "$1. ")
+    .trim();
+}
+
+// Prefere uma pausa natural ao fim do bloco de áudio.
+function phrases(text) {
+  const blocks = [];
+  let rest = spokenText(text);
+  while (rest.length > 280) {
+    const part = rest.slice(0, 280);
+    const end = Math.max(part.lastIndexOf(". "), part.lastIndexOf("? "), part.lastIndexOf("! "));
+    const at = end >= 80 ? end + 1 : part.lastIndexOf(" ");
+    const size = at > 0 ? at : 280;
+    blocks.push(rest.slice(0, size));
+    rest = rest.slice(size).trimStart();
+  }
+  if (rest) blocks.push(rest);
+  return blocks;
+}
+
 export class Voice {
-  constructor(info, api, status, listening) {
+  constructor(info, api, status, listening, playing) {
     this.info = info;
     this.api = api;
     this.status = status;
     this.listening = listening;
+    this.playing = playing;
     this.generation = 0;
     this.profile = "";
     window.speechSynthesis?.getVoices();
@@ -12,6 +49,9 @@ export class Voice {
 
   stop() {
     this.generation++;
+    this.playing(false);
+    this.cancelPlayback?.();
+    this.cancelPlayback = null;
     this.finishReading?.();
     window.speechSynthesis?.cancel();
     if (this.audio) {
@@ -24,9 +64,22 @@ export class Voice {
   async speak(text) {
     this.stop();
     const current = this.generation;
+    this.playing(true);
+    const cancelled = new Promise(resolve => { this.cancelPlayback = resolve; });
+    try {
+      await Promise.race([this.read(text, current), cancelled]);
+    } finally {
+      if (current === this.generation) {
+        this.cancelPlayback = null;
+        this.playing(false);
+      }
+    }
+  }
+
+  async read(text, current) {
     const synth = window.speechSynthesis;
     const local = synth?.getVoices().find(v => v.localService && /^pt[-_]BR/i.test(v.lang));
-    const chunks = text.match(/[\s\S]{1,240}(?:\s|$)|[\s\S]{1,240}/g) || [];
+    const chunks = phrases(text);
     if (!this.profile && ((this.info.voice === "browser" && !this.info.server_tts) || !this.info.speak) && local) {
       for (const chunk of chunks) {
         const line = new SpeechSynthesisUtterance(chunk);
@@ -41,8 +94,8 @@ export class Voice {
           };
           synth.speak(line);
         });
-        this.finishReading = null;
         if (current !== this.generation) return;
+        this.finishReading = null;
       }
       return;
     }
@@ -52,7 +105,17 @@ export class Voice {
     }
     try {
       for (const chunk of chunks) {
-        const blob = await this.api("speech", {text: chunk, profile: this.profile}, "POST", true);
+        // Parar descarta a reprodução na hora. O Piper ainda pode estar terminando
+        // o áudio anterior no servidor, que aceita só uma síntese por vez.
+        if (this.rendering) await this.rendering.catch(() => {});
+        if (current !== this.generation) return;
+        let blob;
+        this.rendering = this.api("speech", {text: chunk, profile: this.profile}, "POST", true);
+        try {
+          blob = await this.rendering;
+        } finally {
+          this.rendering = null;
+        }
         if (current !== this.generation) return;
         const url = URL.createObjectURL(blob);
         const audio = this.audio = new Audio(url);
@@ -64,11 +127,12 @@ export class Voice {
           });
         } finally {
           URL.revokeObjectURL(url);
+          if (this.audio === audio) this.audio = null;
         }
         if (current !== this.generation) return;
       }
     } catch {
-      this.status("O áudio não tocou. Toque em Ouvir para tentar novamente.");
+      if (current === this.generation) this.status("O áudio não tocou. Toque em Ouvir para tentar novamente.");
     }
   }
 

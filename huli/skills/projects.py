@@ -5,6 +5,8 @@ import unicodedata
 from datetime import UTC, datetime, timedelta
 
 from ..memory import words
+from ..dialogue import point_to
+from ..recall import plain
 
 NAME = "projetos"
 DESCRIPTION = "Histórico por projeto e compromissos locais"
@@ -17,6 +19,71 @@ def records(memory):
     with memory.connect() as db:
         return db.execute("""SELECT id,substr(text,1,600) AS text,created FROM memory WHERE kind='projeto'
                              ORDER BY id DESC LIMIT 1000""").fetchall()
+
+
+def progress(text, memory, topic, now):
+    """Resolve perguntas indiretas e continuações usando o ID do projeto em foco."""
+    key = plain(text).strip(" ?.!")
+    request = re.fullmatch(
+        r"(?:como (?:anda|vai|esta|ta|ficou)|o que (?:falta|mudou|avancou) (?:no|em)|"
+        r"qual (?:e )?o andamento (?:do|de)|novidades (?:do|de)) "
+        r"(?:(?:o|a) )?(?:projeto )?([^:?!\n]{1,60})",
+        key,
+    )
+    follow = re.fullmatch(
+        r"(?:e )?(?:o que falta|quais (?:sao )?as pendencias|as pendencias|"
+        r"qual (?:e )?o proximo passo|o que mudou)(?: nele| dele| nesse projeto)?",
+        key,
+    )
+    if not request and not follow:
+        return None
+    with memory.connect() as db:
+        if request:
+            wanted = request[1].strip()
+        else:
+            current = db.execute(
+                """SELECT text FROM memory JOIN focus_memory f ON memory.id=f.record
+                   WHERE f.topic=? AND f.expires>? AND kind='projeto'""",
+                (topic, now.astimezone(UTC).isoformat()),
+            ).fetchone()
+            if not current:
+                return None
+            wanted = plain(current["text"].partition(":")[0].strip())
+        db.create_function("project_name", 1, lambda value: plain(value.partition(":")[0].strip()))
+        rows = db.execute(
+            """SELECT id,text,created FROM memory WHERE kind='projeto' AND project_name(text)=?
+               ORDER BY id DESC LIMIT 5""",
+            (wanted,),
+        ).fetchall()
+        if not rows:
+            if "projeto " in key or wanted in {"medynx", "ossisten"}:
+                return (
+                    "Ainda não tenho atualizações desse projeto. Use “Projeto NOME: atualização”."
+                )
+            return None
+        pattern = re.compile(r"(?<!\w)" + re.escape(wanted) + r"(?!\w)")
+        db.create_function("belongs", 1, lambda value: bool(pattern.search(plain(value))))
+        tasks = db.execute(
+            """SELECT id,text FROM items WHERE kind='tarefa' AND done=0 AND belongs(text)
+               ORDER BY priority DESC,due IS NULL,due,id LIMIT 8"""
+        ).fetchall()
+    if follow and "proximo passo" in key and not tasks:
+        # Uma sugestão aberta continua usando a conversa com o projeto em foco.
+        return None
+    point_to(memory, topic, rows[0]["id"], now)
+    title = rows[0]["text"].partition(":")[0]
+    lines = [f"{title} · últimos registros"]
+    for row in rows:
+        date = datetime.fromisoformat(row["created"]).astimezone(now.tzinfo)
+        lines.append(
+            f"{date:%d/%m/%Y} · #{row['id']} · {row['text'].partition(':')[2].strip()[:350]}"
+        )
+    if tasks:
+        lines.append("Sugestão para começar · " + tasks[0]["text"][:180])
+        lines.extend(f"Tarefa {task['id']} · {task['text'][:180]}" for task in tasks)
+    else:
+        lines.append("Sem tarefas abertas com o nome desse projeto.")
+    return "\n".join(lines)
 
 
 def run(text, memory, now):

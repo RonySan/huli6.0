@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from urllib.parse import parse_qsl
 
-from . import internet
+from . import internet, planning
 from .accounts import Accounts
 from .brain.router import PRIVATE
 from .brain.engines import EngineError
@@ -35,7 +35,8 @@ def when(date, hour, now):
             day = datetime.strptime(date, "%d/%m/%Y").date()
         else:
             day = now.date() + timedelta(days=int(date.lower().startswith("amanh")))
-        clock = datetime.strptime(hour.lower().replace("h", ":"), "%H:%M").time()
+        normalized = hour.lower().replace("h", ":").rstrip(":")
+        clock = datetime.strptime(normalized, "%H:%M" if ":" in normalized else "%H").time()
         return datetime.combine(day, clock, tzinfo=now.tzinfo)
     except ValueError:
         raise HandError("Use uma data válida e hora no formato HH:MM.") from None
@@ -82,6 +83,9 @@ class Connections:
 
         approve = self.bot.hands.external
         jobs = self.jobs
+        overview = planning.overview(text, self.bot.memory, now)
+        if overview:
+            return overview
         if match(r"(?:ativar|ative) alertas (?:no |pelo )?whatsapp[.!]?"):
             external()
             return jobs.alerts.propose(self.bot.hands)
@@ -97,14 +101,16 @@ class Connections:
             return jobs.set_morning(m[1])
         if match(r"(?:parar|cancelar) resumo di[aá]rio"):
             return jobs.set_morning("")
-        if match(r"resumo (?:da manh[ãa]|do dia|de hoje)"):
+        if match(
+            r"(?:resumo (?:da manh[ãa]|do dia|de hoje)|como (?:est[aá]|vai ser) (?:o )?meu dia|planeje (?:o )?meu dia|o que tenho (?:para |pra )?hoje)[?.!]?"
+        ):
             return jobs.digest(now, include_google=scope != "private")
         if m := match(r"agenda(?: (hoje|amanh[ãa]))?[?]?"):
             day = now + timedelta(days=int(bool(m[1] and m[1].lower() != "hoje")))
             return jobs.digest(day, include_google=scope != "private", agenda_only=True)
         if m := match(
             r"(?:agende|agendar|compromisso)( no google)? (hoje|amanh[ãa]|\d\d/\d\d/\d{4}) "
-            r"(?:[àa]s )?(\d{1,2}[:h]\d\d) (.+)"
+            r"(?:[àa]s )?(\d{1,2}(?::\d\d|h(?:\d\d)?)?) (.+)"
         ):
             start = when(m[2], m[3], now)
             title = m[4].strip()

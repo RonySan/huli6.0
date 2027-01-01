@@ -114,6 +114,9 @@ $("access").onsubmit = async event => {
       $("mic").setAttribute("aria-label", active ? "Parar gravação" : "Falar");
       $("scope").disabled = active;
       $("send").disabled = active || busy;
+    }, playing => {
+      $("stopVoice").hidden = !playing;
+      continuous?.watchPlayback(playing ? () => voice.stop() : null);
     });
     for (const profile of info.profiles) $("profile").add(new Option(profile, profile));
     $("profile").hidden = !info.profiles.length;
@@ -143,6 +146,10 @@ $("logout").onclick = () => {
   location.reload();
 };
 $("read").onchange = () => voice.stop();
+$("stopVoice").onclick = () => voice.stop();
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !$("stopVoice").hidden) voice.stop();
+});
 
 function message(text, source) {
   $("welcome").hidden = true;

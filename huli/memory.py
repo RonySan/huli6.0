@@ -67,9 +67,12 @@ class Memory:
                     db.execute(f"ALTER TABLE memory ADD COLUMN {field} {spec}")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS profile_key ON memory(slot)")
             db.execute("CREATE INDEX IF NOT EXISTS topic_idx ON memory(kind,topic,id)")
+            db.execute("CREATE INDEX IF NOT EXISTS topic_day ON memory(kind,topic,created)")
             item_columns = {row["name"] for row in db.execute("PRAGMA table_info(items)")}
             if "priority" not in item_columns:
                 db.execute("ALTER TABLE items ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+            if "duration" not in item_columns:
+                db.execute("ALTER TABLE items ADD COLUMN duration INTEGER NOT NULL DEFAULT 60")
             self.indexed = recall.prepare(db)
 
     @contextmanager
@@ -157,7 +160,7 @@ class Memory:
             db.execute("DELETE FROM focus_memory WHERE record=?", (ident,))
             return db.execute("DELETE FROM memory WHERE id=?", (ident,)).rowcount
 
-    def history(self, exchanges=12, topic="", budget=7000, display=False):
+    def history(self, exchanges=12, topic="", budget=7000, display=False, *, compact=False):
         """Últimas trocas como mensagens de conversa, para o motor local.
 
         Só entram conversas gravadas no modo local (o Assistant não grava
@@ -169,6 +172,7 @@ class Memory:
                 (topic, exchanges),
             ).fetchall()
         messages = []
+        previous = None
         for row in rows:
             question, answer = row["question"], row["answer"]
             if question is None:
@@ -184,6 +188,11 @@ class Memory:
                     question, answer = match.groups()
             if not question or not answer:
                 continue
+            # Descarte repetições consecutivas antes de cortar o par mais antigo.
+            # O histórico integral continua disponível na interface.
+            if compact and previous == (question, answer):
+                continue
+            previous = (question, answer)
             # A troca mais recente recebe mais espaço para uma continuação ou revisão.
             cap = budget if display else min(4400 if not messages else 1600, budget)
             q = question[: max(cap // 2, cap - len(answer))]

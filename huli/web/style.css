@@ -104,6 +104,7 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:35vh;overflow:auto;p
 
 .voice-tools,.heading {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .voice-tools {margin-bottom:5px}
+#stopVoice {color:var(--mint);border-color:var(--mint);background:#152e30}
 #continuous,#refresh,.system button:not(.primary),#profile {border:1px solid var(--line);background:var(--panel)}
 #continuous[aria-pressed=true] {color:var(--mint);border-color:var(--mint);background:#163634}
 .system {padding:20px 0;border-bottom:1px solid var(--line)}

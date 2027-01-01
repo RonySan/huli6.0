@@ -1,6 +1,21 @@
-# Autoverificação da HULI 6.3.3
+# Autoverificação da HULI 6.4.0
 
 Esta matriz liga os requisitos ao código entregue. Os testes foram executados em Linux com Python 3.12. O objetivo é distinguir o comportamento observado das partes que ainda dependem dos seus aparelhos e das suas contas.
+
+## Testes da HULI 6.4.0
+
+Os 216 testes passaram com avisos tratados como erros. A suíte inclui 19 casos em `tests/test_64.py`. Todos os dados usados nos ensaios são fictícios.
+
+| Recurso e arquivos | Resultado observado |
+| --- | --- |
+| Memória por data e preferências em `huli/continuity.py` e `huli/memory.py` | A consulta respeitou o assunto e a meia-noite local. Testamos recusa, confirmação, expiração e repetição de uma preferência. |
+| Família em `huli/relationships.py`, `huli/dialogue.py` e `huli/assistant.py` | A pergunta de continuação recuperou o compromisso da pessoa em foco. Com dois nomes possíveis, a HULI pediu esclarecimento antes de guardar o gosto de alguém. |
+| Projetos e conversa em `huli/skills/projects.py` e `huli/brain/context.py` | O acompanhamento recuperou atualizações e tarefas em aberto. As repetições consecutivas foram compactadas na entrada do modelo e preservadas na interface. |
+| Agenda e autonomia em `huli/planning.py`, `huli/routines.py` e `huli/connections.py` | A suíte cobriu duração, conflitos locais, compromissos consecutivos, virada da meia-noite, prioridades e deduplicação de avisos de atraso. |
+| Navegador e terminal | O terminal acessou a API. No Chrome Headless testamos a conversa e o planejamento em larguras de 1280, 390 e 360 px. |
+| Ollama em CPU | Com o modelo Qwen3 4B Instruct e 12 trocas anteriores repetidas, a sugestão de lanche começou em 19,84 s e terminou em 24,30 s. A pergunta seguinte sobre chuva manteve o contexto do lanche, começou em 1,47 s e terminou em 10,56 s. São duas medições nesta máquina. |
+| Voz em `huli/web/voice.js`, `huli/web/continuous.js`, `huli/api.py` e `huli/speech.py` | Um microfone virtual no Chrome recebeu áudio sintético em português. A voz Helena parou com “Huli, silêncio” e a pergunta seguinte funcionou sem repetir o nome. Também testamos o botão, Esc e um trecho captado durante a leitura, que foi descartado. Em um ensaio sob carga a escuta perdeu uma chamada antecipada. Espere o aviso na tela. O teste físico depende do aparelho. |
+| Atualização em `atualizar_windows.py` | Simulação Linux com estrutura de pastas Windows e instalações 6.3.1 e 6.3.3. Conferimos token, perfil, banco, backup, restauração e o valor real de uma despesa diante de uma resposta antiga incorreta. A execução dos arquivos BAT ainda precisa de validação em Windows. |
 
 ## Testes da HULI 6.3.3
 

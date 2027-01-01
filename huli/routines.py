@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 
-from . import internet
+from . import internet, planning
 from .alerts import Alerts
 from .hands import HandError
 from .skills.schedule import materialize
@@ -27,6 +27,13 @@ CREATE TABLE IF NOT EXISTS probes (
     passed INTEGER NOT NULL, PRIMARY KEY(watch,checked)
 );
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS deadline_alert (task INTEGER PRIMARY KEY, alert INTEGER UNIQUE);
+CREATE TRIGGER IF NOT EXISTS retire_task_alert AFTER UPDATE OF done,due ON items
+WHEN OLD.kind='tarefa' AND (NEW.done=1 OR OLD.due IS NOT NEW.due)
+BEGIN
+    UPDATE items SET done=1 WHERE id=(SELECT alert FROM deadline_alert WHERE task=OLD.id);
+    DELETE FROM deadline_alert WHERE task=OLD.id;
+END;
 """
 
 
@@ -54,14 +61,32 @@ def notice(db, text, due):
 def appointment(when, title, memory, now):
     if when <= now:
         raise HandError("Escolha uma data e hora futuras.")
+    try:
+        title, minutes = planning.duration_of(title)
+    except ValueError:
+        raise HandError("Escolha uma duração entre 1 e 1.440 minutos.") from None
+    end = when + timedelta(minutes=minutes)
     with memory.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute(
+            """SELECT id FROM items WHERE kind='agenda' AND done=0
+               AND due=? AND duration=? AND text=?""",
+            (stamp(when), minutes, title),
+        ).fetchone()
+        if previous:
+            return f"O compromisso {previous['id']} já está na agenda local em {when:%d/%m/%Y às %H:%M}."
+        overlaps = [label for _, _, label in planning.appointments(db, when, end)]
         ident = db.execute(
-            "INSERT INTO items(kind,text,due) VALUES ('agenda',?,?)", (title, stamp(when))
+            "INSERT INTO items(kind,text,due,duration) VALUES ('agenda',?,?,?)",
+            (title, stamp(when), minutes),
         ).lastrowid
         if when.date() > now.date():
             notice(db, f"Amanhã às {when:%H:%M} · {title}", max(now, when - timedelta(days=1)))
         notice(db, f"Agora · {title}", when)
-    return f"Compromisso {ident} na agenda local em {when:%d/%m/%Y às %H:%M}."
+    result = f"Compromisso {ident} na agenda local em {when:%d/%m/%Y às %H:%M} por {minutes} min."
+    if overlaps:
+        result += "\nConflito de horário com " + "\n".join(overlaps[:5])
+    return result
 
 
 class Routines:
@@ -248,8 +273,12 @@ class Routines:
                 lines.append("Google Agenda indisponível.")
         if len(lines) == 1:
             lines.append("Sem compromissos locais para o dia.")
+        lines.extend(planning.conflicts(self.memory, start, end))
         if not agenda_only:
-            lines.extend("Tarefa · " + row["text"][:180] for row in self.memory.items("tarefa")[:8])
+            tasks = planning.priorities(self.memory, now, limit=8)
+            if tasks:
+                lines.append("Ordem sugerida para as tarefas")
+                lines.extend(tasks)
         return "\n".join(lines)
 
     def _morning(self, now):
@@ -332,6 +361,7 @@ class Routines:
     def tick(self, now):
         with self.lock:
             materialize(self.memory, now)
+            planning.deadlines(self.memory, now)
             self._morning(now)
             if not self.cfg.internet:
                 return

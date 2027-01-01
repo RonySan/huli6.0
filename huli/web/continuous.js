@@ -27,6 +27,15 @@ function wav(frames) {
   return new Blob([data.buffer], {type: "audio/wav"});
 }
 
+function splitCall(text, {name, wake_aliases = []}) {
+  const clean = text.trim().replace(/^[\s,.:;!?…–—-]+/u, "");
+  const word = clean.split(/[\s,.:;!?…–—-]+/u)[0];
+  const called = word.toLowerCase() === name.toLowerCase() || wake_aliases.includes(word.toLowerCase()) ||
+    (name.toLowerCase() === "huli" && /^(?:uli|hully|húli|hulli|uly|huly|úli)$/iu.test(word));
+  const request = called ? clean.slice(word.length).replace(/^[\s,.:;!?…–—-]+/u, "") : clean;
+  return {called, request: request.replace(/\s+([.?!])/g, "$1")};
+}
+
 export class Continuous {
   constructor(info, api, status, send, update) {
     this.info = info;
@@ -44,6 +53,7 @@ export class Continuous {
     const session = ++this.session;
     this.active = true;
     this.once = once;
+    this.noise = 0.003;
     this.update(true, once);
     this.status("Aguardando permissão do microfone…");
     try {
@@ -84,10 +94,44 @@ export class Continuous {
 
   pause() {
     if (!this.active) return;
+    clearTimeout(this.timer);
     this.paused = true;
     this.node?.port.postMessage(false);
     if (this.stream) this.stream.getTracks().forEach(track => track.enabled = false);
     this.reset();
+  }
+
+  // Durante a leitura, só uma interrupção explícita pode produzir efeito.
+  // Nenhum trecho captado aqui segue para o chat, mesmo se houver eco.
+  watchPlayback(stop) {
+    if (!this.active || this.once || !this.node) return;
+    if (!stop) {
+      if (this.interrupt) this.pause();
+      this.interrupt = null;
+      return;
+    }
+    this.interrupt = stop;
+    this.reset();
+    this.paused = false;
+    this.stream.getTracks().forEach(track => track.enabled = true);
+    this.node.port.postMessage(true);
+    this.status("Para interromper, diga “" + this.info.name + ", silêncio” ou toque em Parar voz.");
+  }
+
+  async checkStop(blob) {
+    const stop = this.interrupt;
+    this.pause();
+    try {
+      const result = await this.api("transcribe?interrupt=true", blob);
+      const {called, request} = splitCall(result.transcript, this.info);
+      if (stop === this.interrupt && called && /^(?:pare|para|par[eá]? de falar|sil[eê]ncio|pausar?|parar)[.!?]*$/i.test(request)) {
+        stop();
+      }
+    } catch {
+      if (stop === this.interrupt) this.status("Toque em Parar voz para interromper a leitura.");
+    } finally {
+      if (stop === this.interrupt) this.watchPlayback(stop);
+    }
   }
 
   resume() {
@@ -116,6 +160,7 @@ export class Continuous {
 
   stop(reason = "Microfone desligado.") {
     this.session++;
+    this.interrupt = null;
     this.active = false;
     this.until = 0;
     clearTimeout(this.timer);
@@ -131,7 +176,11 @@ export class Continuous {
   collect(frame) {
     let power = 0;
     for (const value of frame) power += value * value;
-    const loud = Math.sqrt(power / frame.length) > 0.012;
+    const level = Math.sqrt(power / frame.length);
+    // Estime o ruído só entre falas. Um pico isolado não inicia a gravação.
+    const threshold = Math.min(0.03, Math.max(0.007, this.noise * 3.5));
+    const loud = level > threshold;
+    if (!this.speaking && !loud) this.noise = this.noise * 0.95 + level * 0.05;
     this.frames.push(frame);
     this.loud = loud ? this.loud + 1 : 0;
     this.silent = loud ? 0 : this.silent + 1;
@@ -140,6 +189,11 @@ export class Continuous {
       this.awake = this.once || Date.now() < this.until;
     }
     if (!this.speaking && this.frames.length > 8) this.frames.shift();
+    if (this.interrupt) {
+      if (this.speaking && this.silent >= 8) this.checkStop(wav(this.frames));
+      else if (this.frames.length >= 90) this.reset();
+      return;
+    }
     if (this.speaking && (this.silent >= 15 || this.frames.length >= 580)) {
       this.process(wav(this.frames));
     }
@@ -159,14 +213,9 @@ export class Continuous {
         return;
       }
       // O transcritor pode colocar um travessão, vírgula ou ponto junto do nome.
-      const clean = text.replace(/^[\s,.:;!?…–—-]+/u, "");
-      const word = clean.split(/[\s,.:;!?…–—-]+/u)[0];
-      const name = this.info.name.toLowerCase();
-      const called = word.toLowerCase() === name ||
-        (name === "huli" && /^(?:uli|hully|húli)$/iu.test(word));
+      const {called, request} = splitCall(text, this.info);
       if (!called && !this.awake) return;
-      if (called) text = clean.slice(word.length).replace(/^[\s,.:;!?…–—-]+/u, "");
-      text = text.replace(/\s+([.?!])/g, "$1");
+      text = request;
       if (/^(?:(?:desligar|desligue|encerrar|parar)(?: a)? (?:escuta|conversa)|pare|parar|silêncio)[.!?]*$/i.test(text)) {
         this.stop();
         return;
@@ -176,7 +225,7 @@ export class Continuous {
         return;
       }
       if (text) await this.send(text);
-      if (session === this.session) this.until = Date.now() + 30000;
+      if (session === this.session) this.until = Date.now() + 60000;
     } catch (error) {
       if (session === this.session) this.stop(error.message);
     } finally {

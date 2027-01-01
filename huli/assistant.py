@@ -5,14 +5,14 @@ import re
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from . import desktop, dialogue
+from . import continuity, desktop, dialogue, relationships
 from .brain.engines import EngineError
 from .brain.router import Router
 from .connections import HELP, Connections
 from .hands import READ_TOOLS, HandError, Hands, file_search, parse
 from .memory import Memory
 from .recall import plain
-from .skills import ledger
+from .skills import ledger, projects
 from .skills.router import dispatch
 from .skills.schedule import FollowUp
 
@@ -27,6 +27,7 @@ class Assistant:
         self.brain = Router(cfg, self.memory)
         self.hands = Hands(cfg.workspace)
         self.follow_up = FollowUp()
+        self.preferences = continuity.Preferences()
         self.connections = Connections(self)
 
     def ask(self, text, scope="local", topic="", *, on_delta=None):
@@ -42,6 +43,26 @@ class Assistant:
         now = datetime.now(self.zone)
         text = re.sub(r"^por favor,?\s+", "", text, flags=re.IGNORECASE)
         if scope == "local":
+            text = continuity.shortcut(text)
+            preference = self.preferences.handle(text, self.memory, topic, now)
+            if preference:
+                return {"source": "memória", "text": preference}
+            greeting = re.sub(
+                rf"[, ]+{re.escape(self.cfg.name)}[!.?]*$", "", text, flags=re.I
+            ).strip()
+            if greeting != text and plain(greeting).rstrip("!?.") in {
+                "oi",
+                "ola",
+                "bom dia",
+                "boa tarde",
+                "boa noite",
+                "obrigado",
+                "obrigada",
+                "valeu",
+            }:
+                reply, _ = self.brain.rules.answer(greeting, topic)
+                self.memory.exchange(text, self.cfg.name, reply, topic)
+                return {"source": "regras", "text": reply}
             if plain(text).rstrip("?.! ") in {
                 "diagnostico ollama",
                 "testar ollama",
@@ -52,7 +73,14 @@ class Assistant:
             text, clarification = self.follow_up.resolve(text, topic)
             if clarification:
                 return {"source": "lembretes", "text": clarification}
-            found = dialogue.recall_command(text, self.memory, topic)
+            project = projects.progress(text, self.memory, topic, now)
+            if project:
+                return {"source": "projetos", "text": project}
+            found = (
+                continuity.timeline(text, self.memory, topic, now)
+                or relationships.answer(text, self.memory, topic, now)
+                or dialogue.recall_command(text, self.memory, topic)
+            )
             if found:
                 return {"source": "memória", "text": found}
             family, remaining = dialogue.family_request(text)
@@ -87,7 +115,11 @@ class Assistant:
             if scope == "local":
                 dialogue.remember_item(self.memory, topic, source, answer, now)
             if source == "ajuda":
-                answer += "\n\nTestar o modelo local · diagnóstico ollama\n\n" + HELP
+                answer += (
+                    "\n\nConversa · O que conversamos ontem? • Minhas preferências • Minha família"
+                    "\nPlanejamento · Minhas prioridades • Conflitos de agenda • Como anda o projeto Oficina?"
+                    "\nTestar o modelo local · diagnóstico ollama\n\n" + HELP
+                )
         else:
             if re.match(
                 r"^(?:busque|pesquise) (?:nas |as )?(?:notas|anota[cç][oõ]es)\b",
@@ -133,8 +165,9 @@ class Assistant:
         ids = self.memory.set_profiles({key: record for key, (record, _) in family.items()})
         log.info("acao=perfil_atualizado quantidade=%d", len(ids))
         confirmation = "Guardei na memória. " + " ".join(reply for _, reply in family.values())
+        ident = next(iter(ids.values())) if len(ids) == 1 else None
+        dialogue.point_to(self.memory, topic, ident, now)
         if not remaining:
-            dialogue.point_to(self.memory, topic, ids[next(reversed(ids))], now)
             return {"source": "memória", "text": confirmation}
         # O trecho restante admite apenas consultas e conversa, nunca ações.
         report = ledger.query(remaining, self.memory, now)

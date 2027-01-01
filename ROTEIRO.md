@@ -1,4 +1,4 @@
-# Como estudar a HULI 6.3.3
+# Como estudar a HULI 6.4.0
 
 Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para criar o banco de treino, defina `HULI_DB=data/estudo.sqlite3` e reinicie. Abra o servidor em uma janela e o terminal em outra. A cada etapa, faça uma mudança pequena, execute os testes e observe o que realmente mudou.
 
@@ -122,7 +122,20 @@ Construa uma ferramenta de controle de manutenção. Comece com “abrir OS: rev
 | `alerts.py` e `accounts.py` | Guardam a autorização e registram as tentativas de entrega | Simule um erro da Meta nos testes e verifique que o envio não é repetido |
 | `deploy/ativar-servidor.sh` | Configura os complementos do Ubuntu | Confira a unidade, os caminhos e a VPN antes de migrar |
 
-## Laboratório de conversa e memória • 6.3.3
+## Laboratório de conversa e memória • 6.4.0
+
+Rode `python -m pytest tests/test_64.py -q` no ambiente virtual. Comece pelo cenário de parentesco e repita as perguntas em dois assuntos distintos.
+
+| Arquivo | O que acompanhar | Exercício |
+| --- | --- | --- |
+| `huli/continuity.py` | A consulta por dia converte a meia-noite local em um intervalo UTC. Uma proposta de preferência expira na memória do processo. | Simule 23:59 e 00:01 em dias consecutivos. |
+| `huli/relationships.py` e `huli/dialogue.py` | A relação identifica a pessoa. O assunto mantém por tempo limitado o ID da memória em foco. | Repita com dois familiares de mesmo nome e depois edite um deles. |
+| `huli/memory.py` e `huli/brain/context.py` | A janela de contexto compacta pula pares repetidos. O histórico completo continua disponível. | Compare o que a tela exibe com as mensagens recebidas pelo motor. |
+| `huli/skills/projects.py` | Os nomes dos projetos ligam atualizações e tarefas sem misturar nomes parecidos. | Cadastre Oficina e OficinaSul, conclua uma tarefa e confira o resultado. |
+| `huli/planning.py` e `huli/routines.py` | A agenda compara intervalos. A marca de aviso evita repetição em cada ciclo do agendador. | Teste horários adjacentes, um compromisso sobre a meia-noite e a troca de prazo de uma tarefa. |
+| `huli/web/voice.js`, `continuous.js` e `huli/speech.py` | O navegador cancela a reprodução e limita o uso do transcritor durante a fala. | Teste interromper primeiro com Esc e depois com o chamado, observando a retomada da escuta. |
+
+## Laboratório de resposta progressiva
 
 Execute `python -m pytest tests/test_633.py -q`. Para acompanhar a resposta progressiva, siga `_read_chat` em `huli/brain/transport.py` até `events` em `huli/api.py`. No navegador, `streamResult` recompõe uma linha por vez e `liveChat` exibe um rascunho temporário. Simule uma interrupção no teste e confira o que chega à memória.
 

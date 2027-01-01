@@ -76,7 +76,7 @@ def _request(url, data, headers, deadline):
                 "POST" if data is not None else "GET",
                 path,
                 data,
-                {"User-Agent": "HULI/6.3.3", "Accept-Encoding": "identity", **headers},
+                {"User-Agent": "HULI/6.4.0", "Accept-Encoding": "identity", **headers},
             )
             with conn.getresponse() as response:
                 if 300 <= response.status < 400:

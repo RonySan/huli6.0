@@ -100,7 +100,7 @@ def family_request(text):
         ):
             can_save = False
         if can_save and (command or updates or index == 0):
-            parsed = profile_statement(clean)
+            parsed = profile_statement(clean, explicit=bool(command))
             if parsed and parsed[0] in FAMILY:
                 slot, record, reply = parsed
                 if slot in updates and updates[slot][0] != record:
@@ -114,7 +114,7 @@ def family_request(text):
     return updates, " ".join(remaining).strip(" ,;.")
 
 
-def profile_statement(text):
+def profile_statement(text, *, explicit=False):
     candidate = re.sub(
         r"^(?:guarde que |guarde: |memorize que |na verdade,? |corrigindo,? |correção: ?)",
         "",
@@ -122,6 +122,26 @@ def profile_statement(text):
         flags=re.IGNORECASE,
     )
     candidate = re.sub(r"^agora ", "", candidate, flags=re.IGNORECASE)
+    # Outra ordem comum na fala. Um papel confirmado continua usando o mesmo ID.
+    reverse = re.fullmatch(
+        r"(?:(?:a|o) )?([^\W\d_][^\W\d_'-]*(?: [^\W\d_'-]+){0,4}) [ée] (?:a |o )?"
+        r"((?:meu|minha) [^\W\d_]+)[.!]?",
+        candidate,
+        re.I,
+    )
+    if (
+        reverse
+        and (explicit or reverse[1].istitle())
+        and not re.search(
+            r"\b(?:quem|essa|esse|aquele|aquela|diz|diga|acho|ou|talvez|se|que|nao|ela|ele|voce|isso|e|"
+            r"repita|traduza|anote|leia|escreva|crie|exemplo|envie|grave|guarde|memorize|pesquise)\b",
+            plain(reverse[1]),
+        )
+    ):
+        for relation in FAMILY:
+            if plain(PROFILE[relation][1]) == plain(reverse[2]):
+                candidate = f"{PROFILE[relation][1]} se chama {reverse[1]}"
+                break
     for slot, (pattern, label, reply) in PROFILE.items():
         m = re.fullmatch(
             pattern + r" ([^\W\d_][^\W\d_'-]*(?:[ '\-][^\W\d_]+){0,5})[.!]?",
@@ -163,6 +183,7 @@ def _profile_reply(slot, memory, default):
 
 def profile_answer(text, memory, default):
     key = plain(text).rstrip("?.! ")
+    key = re.sub(r"^(?:(?:voce|vc) (?:lembra|sabe)|me lembra|pode me dizer) ", "", key)
     if re.fullmatch(
         r"(?:como se chamam|quais (?:sao )?(?:os )?nomes|qual (?:e )?o nome) .+ e .+", key
     ):
@@ -264,9 +285,13 @@ def recall_command(text, memory, topic):
 
 
 def point_to(memory, topic, ident, now):
+    """Um resultado ambíguo (ident=None) encerra a referência anterior."""
     expires = (now.astimezone(UTC) + timedelta(minutes=30)).isoformat()
     with memory.connect() as db:
         db.execute("DELETE FROM focus_item WHERE topic=?", (topic,))
+        if ident is None:
+            db.execute("DELETE FROM focus_memory WHERE topic=?", (topic,))
+            return
         db.execute("DELETE FROM focus_memory WHERE expires<=?", (now.astimezone(UTC).isoformat(),))
         db.execute(
             "INSERT OR REPLACE INTO focus_memory VALUES(?,?,?)", (topic, int(ident), expires)

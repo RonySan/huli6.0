@@ -55,6 +55,7 @@ class Config:
     monthly: Decimal = Decimal(0)
     input_rate: Decimal = Decimal(0)
     output_rate: Decimal = Decimal(0)
+    wake_aliases: tuple[str, ...] = ()
 
     def __post_init__(self):
         if len(self.token) < 32 or not self.token.isascii() or any(c.isspace() for c in self.token):
@@ -86,6 +87,16 @@ def load():
         if not isinstance(personality.get(key), str) or not personality[key].strip():
             raise ValueError(f"Preencha {key} no arquivo de personalidade.")
     workspace = Path(env("HULI_WORKSPACE", "data/area_de_trabalho"))
+    aliases = personality.get("chamados", [])
+    if (
+        not isinstance(aliases, list)
+        or len(aliases) > 5
+        or not all(
+            isinstance(alias, str) and alias.isalpha() and 3 <= len(alias) <= 24
+            for alias in aliases
+        )
+    ):
+        raise ValueError("Use até cinco chamados de uma palavra com 3 a 24 letras.")
     if env("HULI_DATA_DIR") and workspace == Path("data/area_de_trabalho"):
         workspace = Path(env("HULI_DATA_DIR")) / "area_de_trabalho"
     return Config(
@@ -96,6 +107,7 @@ def load():
         name=personality["nome"],
         tone=personality["tom"],
         user=personality["usuario"],
+        wake_aliases=tuple(alias.lower() for alias in aliases),
         engine=env("HULI_ENGINE", "ollama"),
         model=env("HULI_OLLAMA_MODEL", "qwen3:8b"),
         ollama_port=int(env("HULI_OLLAMA_PORT", "11434")),

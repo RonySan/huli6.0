@@ -1,6 +1,6 @@
-# HULI 6.3.3 • assistente pessoal em Python
+# HULI 6.4.0 • assistente pessoal em Python
 
-Projeto educacional 6.3.3, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
+Projeto educacional 6.4.0, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
 
 **Ordem de leitura** — veja a árvore, faça o primeiro teste, abra os arquivos Python e siga [o roteiro de estudo](ROTEIRO.md). A [verificação por requisito](VERIFICACAO.md) registra o que foi testado e os limites desta versão.
 
@@ -11,9 +11,27 @@ Projeto educacional 6.3.3, para uma pessoa e vários aparelhos. O servidor mant�
 3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz brasileira Helena quando ainda não há voz neural configurada ou quando a voz é a Faber padrão. O instalador testa o som antes de atualizar o `.env`. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. A escuta usa o faster-whisper na CPU. O atualizador baixa o modelo multilíngue base (cerca de 148 MB) e seus pacotes. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
 4. Abra **INICIAR_HULI.bat** na pasta de destino, entre com o token de sempre e digite `rotinas`. Para testar as mãos, peça `Crie o arquivo teste.txt com Bom dia`, confira a prévia, aprove e peça `Leia o arquivo teste.txt`. Para receber uma mudança em Python ou `.env`, reinicie o processo do servidor. Uma recarga do Chrome atualiza a interface.
 
-## Primeiros minutos com a 6.3.3
+## Primeiros minutos com a 6.4.0
 
 **No notebook.** Feche o servidor anterior com **Ctrl+C**, mantenha o Ollama aberto e execute **INICIAR_HULI_LEVE.bat** na pasta da instalação. Essa opção usa `qwen3:4b-instruct` e baixa cerca de 2,5 GB no primeiro uso se o modelo estiver ausente. O modo leve vale para a janela atual. Para voltar ao modelo do `.env`, encerre o processo e abra **INICIAR_HULI.bat**. Depois de entrar, confira a versão no topo da conversa. Se necessário use **Ctrl+F5**. Envie “diagnóstico ollama” para ver qual modelo está ativo.
+
+### O que experimentar na 6.4
+
+| Pedido no modo Local | Comportamento |
+| --- | --- |
+| “Minha esposa se chama Lia.” Depois “Quem é a Lia?” | A HULI consulta o perfil. Você também pode dizer “Guarde que Lia é minha esposa”. |
+| “Agende amanhã às 10h visita com Lia por 90 minutos.” Depois “Quem é a Lia?” e “E o que combinei com ela?” | A HULI procura o nome ou o parentesco nos compromissos locais futuros, lembretes e tarefas abertas. |
+| “Guarde que ela gosta de teatro.” Depois “Do que ela gosta?” | Usa a pessoa que está em foco no assunto por até 30 minutos. Uma referência ambígua pode exigir que você repita o nome. O fato salvo menciona o nome da pessoa. |
+| “Eu gosto de café forte.” | A HULI pergunta se pode guardar. Responda “sim” ou “não” no mesmo assunto em até dois minutos. O próximo pedido diferente descarta a proposta. Use “Minhas preferências” para consultar. |
+| “O que conversamos ontem?” ou “O que falamos em 31/12/2026?” | Exibe até seis falas suas do histórico do assunto aberto, no fuso do servidor. Uma pergunta como “Continuando a conversa de ontem, como organizo a visita?” também leva trechos ao modelo local. |
+| “Projeto Oficina: revisar o painel.” Depois “Tarefa: Oficina testar a bomba”, “Como anda o projeto Oficina?” e “E o que falta?” | Cruza as cinco últimas atualizações com até oito tarefas abertas contendo o nome completo do projeto. |
+| “Agende amanhã às 11h reunião”, “Conflitos de agenda” | A HULI informa que o horário coincide com a visita do exemplo e mantém os dois compromissos. A consulta cobre sete dias incluindo hoje. Também aceita “hoje” ou “amanhã”. |
+| “Por onde começo hoje?” ou “Minhas prioridades” | Sugere até três tarefas. Primeiro vêm os prazos vencidos, depois os prazos de hoje, as prioridades marcadas e as demais tarefas. |
+| “Vc pode me mostrar minhas tarfeas?” | A HULI tolera pequenos erros em consultas locais conhecidas. Ordens de alteração continuam exigindo o comando reconhecido. |
+
+Os exemplos de gravação criam registros reais. Use as informações da sua família e os horários que desejar. Uma relação por tipo pode ser atualizada. O nome anterior pode continuar em fatos e textos independentes, que você pode revisar na aba **Memória**. Os vínculos usam nomes e palavras inteiras. Pessoas com nomes iguais podem exigir conferência. A HULI tem um proprietário e os aparelhos autenticados compartilham o perfil.
+
+**Resumos e prazos.** Na agenda local, o bloco padrão tem uma hora, incluindo compromissos antigos. Acrescente `por 30 minutos` ou `por 2 horas` para mudar a duração de um novo compromisso. A HULI verifica sobreposições locais, inclusive na passagem da meia-noite. A agenda do Google segue seu próprio fluxo. O resumo da manhã inclui conflitos e até oito tarefas ordenadas. Para mudar a hora, diga “resumo diário às 07:30”. Para interromper o resumo, diga “parar resumo diário”. Enquanto o servidor estiver ativo, a rotina também cria um aviso por tarefa vencida. Concluir a tarefa ou trocar o prazo encerra o aviso anterior. Avisos de prazos antigos podem aparecer na primeira execução.
 
 **Teste uma conversa com contexto.** Abra um assunto novo, peça “Sugira um lanche simples para uma caminhada na praça” e depois “E se chover?”. Observe o contador enquanto o modelo carrega e o texto conforme é escrito. A voz lê a resposta final. A espera depende da CPU, da memória e do tamanho da conversa. Pedidos com ferramentas, rascunhos revisados e modelos legados que misturam reflexão e resposta mostram o resultado ao final.
 
@@ -89,7 +107,11 @@ Clique em **Ações** para escolher um exemplo. Ajuste o texto, os números e os
 
 ### Conversar por voz
 
-Abra a conversa e clique em **Ativar escuta contínua**. Autorize o microfone e diga **“Huli, que horas são?”**. Espere a resposta terminar e, quando aparecer a mensagem de continuação, diga **“Huli, minhas tarefas”**. Deixe **Ouvir respostas** marcado para receber a resposta em voz alta. Após cada resposta a HULI espera mais uma frase por 30 segundos. Diga “pausar” para voltar à espera do nome ou “parar” para desligar durante a conversa. Em espera, use “Huli, parar”. O botão **Desligar microfone** funciona a qualquer momento. A escuta termina ao ocultar a aba, mudar de seção ou sair.
+Abra a conversa e clique em **Ativar escuta contínua**. Autorize o microfone e diga **“Huli, que horas são?”**. Espere a resposta terminar e, quando aparecer a mensagem de continuação, diga **“Minhas tarefas”**. Deixe **Ouvir respostas** marcado para receber a resposta em voz alta. Após cada resposta a HULI espera mais uma frase por até 60 segundos. Diga “pausar” para voltar à espera do nome ou “parar” para desligar durante a conversa. Em espera, use “Huli, parar”. O botão **Desligar microfone** funciona a qualquer momento. A escuta termina ao ocultar a aba, mudar de seção ou sair.
+
+**Interromper a voz.** Use **Parar voz** ou **Esc** a qualquer momento da leitura. Na escuta contínua, diga **“Huli, silêncio”** enquanto ela estiver falando. A HULI tenta reconhecer o chamado e uma ordem curta de interrupção. Nesse período, os trechos captados servem somente para parar a reprodução. Espere a mensagem **“Ouvindo a continuação”** para dar o próximo comando. O resultado varia com o ruído, o eco e a carga da CPU.
+
+**Ajustar o chamado.** A escuta ajusta o limiar do microfone ao ruído entre as falas. Se a transcrição do seu jeito de pronunciar HULI variar, acrescente ao objeto de `personalidade.json` a propriedade `"chamados": ["Hully", "Uli"]`. Use até cinco palavras, cada uma com 3 a 24 letras. Reinicie a HULI. Esse recurso reconhece variações do chamado. A autenticação do aparelho continua sendo feita pelo token.
 
 Com o microfone ativo, o navegador envia os trechos com fala ao servidor privado para reconhecer o chamado. Cada trecho dura até 29 segundos. A rota de transcrição não executa comandos, registra histórico ou aciona serviços pagos. A frase precisa começar pelo nome do perfil para abrir a conversa. A fala seguinte já conta como pedido durante o intervalo de continuidade. Em um ambiente compartilhado, qualquer voz próxima pode ser reconhecida. Desligue a escuta quando terminar. A confirmação de ações continua pelos botões do painel ou pelo terminal autenticado.
 
@@ -140,7 +162,7 @@ Reinicie. Em **Central**, use **Revisar ativação**, confira na Meta o texto ex
 ## Árvore do projeto
 
 ```text
-HULI-6.3.3/
+HULI-6.4.0/
 ├── .env.example
 ├── .gitignore
 ├── ATIVAR_VOZ_FEMININA.bat
@@ -181,12 +203,15 @@ HULI-6.3.3/
 │   ├── assistant.py
 │   ├── config.py
 │   ├── connections.py
+│   ├── continuity.py
 │   ├── desktop.py
 │   ├── dialogue.py
 │   ├── hands.py
 │   ├── internet.py
 │   ├── memory.py
+│   ├── planning.py
 │   ├── recall.py
+│   ├── relationships.py
 │   ├── routines.py
 │   ├── speech.py
 │   ├── voice.py
@@ -226,6 +251,7 @@ HULI-6.3.3/
     ├── conftest.py
     ├── test_62.py
     ├── test_633.py
+    ├── test_64.py
     ├── test_actions.py
     ├── test_api.py
     ├── test_brain.py
@@ -499,7 +525,7 @@ O HTML e seus arquivos estáticos são públicos. Todas as rotas de `/api/`, inc
 | PUT /api/memories/4/pin | `{"enabled":true}` | Fixa ou desafixa a memória |
 | GET /api/central | — | Sistemas, amostras e estado dos alertas |
 | PUT /api/monitors | `label`, `url`, `minutes` e `expected` opcional | Configura MEDYNX ou OSSisten |
-| POST /api/transcribe | WAV PCM mono 16 kHz | Apenas transcrição, sem executar a frase |
+| POST /api/transcribe | WAV PCM mono 16 kHz | Só transcreve. Durante a leitura, o cliente usa `?interrupt=true` para favorecer comandos curtos de interrupção. |
 | GET /api/health | — | Processo, acesso ao banco, perfil e capacidade de voz. A disponibilidade do Ollama é verificada ao conversar. |
 | POST /api/chat?stream=true | Mesmo corpo do chat | NDJSON com uma linha por evento. `delta` traz texto provisório, `waiting` indica espera e `result` traz a resposta final completa. Trate `error` ou desconexão como interrupção e confira o estado antes de repetir uma ação. |
 | POST /api/chat | `{"text":"oi","scope":"local","topic":"Obra","audio":false}` | `text`, `source` e, quando solicitado, `audio_wav` em base64 ou `audio_warning`. Pode haver `proposal` (créditos) ou `hand_proposal` (mãos). |
@@ -722,7 +748,7 @@ Referências — [SQLite em Python](https://docs.python.org/3/library/sqlite3.ht
 
 ## 9. Celular e notebook em casa e na rua
 
-Recomendação para a HULI 6.3.3 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
+Recomendação para a HULI 6.4.0 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
 
 1. Instale o [Tailscale no Ubuntu](https://tailscale.com/docs/install/linux) e abra a URL de autenticação exibida por `tailscale up`. No celular e no notebook, instale o aplicativo e entre na mesma rede privada.
 2. No painel do Tailscale, habilite DNS da rede e certificados HTTPS se solicitado. Restrinja o acesso à máquina e à porta HTTPS aos seus dispositivos ou à sua identidade.

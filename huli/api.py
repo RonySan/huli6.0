@@ -163,6 +163,7 @@ def create_app(cfg, voice: Voice | None = None):
         return {
             "ok": True,
             "name": cfg.name,
+            "wake_aliases": cfg.wake_aliases,
             "user": name_for(memory, cfg.user),
             "engine": cfg.engine,
             "voice": cfg.voice,
@@ -170,7 +171,7 @@ def create_app(cfg, voice: Voice | None = None):
             "speak": voice.can_speak,
             "cloud": cfg.cloud_enabled and cfg.engine != "rules",
             "hands": True,
-            "version": "6.3.3",
+            "version": "6.4.0",
             "continuous": listener.ready,
             "profiles": list(profiles(cfg)),
             "internet": cfg.internet,
@@ -278,14 +279,16 @@ def create_app(cfg, voice: Voice | None = None):
             raise HTTPException(400, str(exc)) from None
 
     @app.post("/api/transcribe")
-    async def transcribe(request: Request):
+    async def transcribe(request: Request, interrupt: bool = False):
         if request.headers.get("content-type", "").split(";")[0] != "audio/wav":
             raise HTTPException(415, "Envie um trecho WAV.")
         data = await request.body()
         if len(data) > 1_000_000:
             raise HTTPException(413, "Trecho acima de 30 segundos.")
         # Acordar pelo nome é uma decisão do cliente. O áudio nunca aciona uma skill aqui.
-        return {"transcript": await run_in_threadpool(listener.transcribe, data)}
+        return {
+            "transcript": await run_in_threadpool(listener.transcribe, data, interrupt=interrupt)
+        }
 
     @app.post("/api/audio")
     async def listen(
@@ -329,7 +332,8 @@ def create_app(cfg, voice: Voice | None = None):
         chosen = profiles(cfg).get(body.profile) if body.profile else voice
         if chosen is None:
             raise HTTPException(409, "Perfil indisponível ou autorização revogada.")
-        if not synthesis.acquire(blocking=False):
+        # Ao trocar de página, o último bloco descartado pode estar em síntese.
+        if not synthesis.acquire(timeout=3):
             raise HTTPException(429, "Voz ocupada. Aguarde a leitura atual.")
         try:
             return Response(chosen.speak(body.text), media_type="audio/wav")

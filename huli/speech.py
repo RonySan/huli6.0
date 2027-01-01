@@ -28,7 +28,7 @@ class Listener:
     def ready(self):
         return self.use_whisper or self.voice.can_listen
 
-    def transcribe(self, data):
+    def transcribe(self, data, *, interrupt=False):
         try:
             with wave.open(io.BytesIO(data), "rb") as stream:
                 if (stream.getnchannels(), stream.getsampwidth(), stream.getframerate()) != (
@@ -61,6 +61,13 @@ class Listener:
                     local_files_only=True,
                     cpu_threads=3,
                 )
+            name = self.cfg.name.title()
+            prompt = (
+                f"{name}. Que horas são? Minhas tarefas, lembretes, saldo, gastos, pausar."
+                " Calcule, por cento de, mais, vezes, menos."
+            )
+            if interrupt:
+                prompt = f"{name}, pare de falar. {name}, silêncio. {name}, pausar."
             segments, _ = self.model.transcribe(
                 audio,
                 language="pt",
@@ -68,11 +75,7 @@ class Listener:
                 temperature=0,
                 # Exemplos de pronúncia e pontuação ajudam em trechos muito curtos.
                 # A transcrição ainda precisa conter o nome para acordar o cliente.
-                initial_prompt=(
-                    self.cfg.name.title()
-                    + ". Que horas são? Minhas tarefas, lembretes, saldo, gastos, pausar."
-                    " Calcule, por cento de, mais, vezes, menos."
-                ),
+                initial_prompt=prompt,
                 condition_on_previous_text=False,
                 without_timestamps=True,
             )

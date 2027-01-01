@@ -4,6 +4,7 @@ import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from ..continuity import day_notes, past_day
 from ..dialogue import focus, name_for, reference
 from ..recall import plain, search, terms
 from ..skills import projects
@@ -102,7 +103,8 @@ def related(memory, text, topic, history):
         question = row["text"].partition("\n")[0].removeprefix("Usuário: ")
         if question in known:
             continue
-        excerpts[row["id"]] = f"Trecho anterior #{row['id']} · {row['text'][:500]}"
+        # Um palpite antigo do assistente não vira evidência em outra conversa.
+        excerpts[row["id"]] = f"Mensagem anterior do usuário #{row['id']} · {question[:350]}"
         if len(excerpts) >= 3:
             break
     return "\n".join(excerpts.values())
@@ -160,14 +162,14 @@ def build(cfg, memory, text, topic, use_tools, *, compact=False):
         "pessoais pelo histórico. Para consultar, indique o comando 'balanço do mês'. "
     )
     light = compact and cfg.model == "qwen3:4b-instruct"
-    if light:
+    if compact:
         system = (
-            f"Você é {cfg.name}, assistente de {name}. Hoje é {DAYS[now.weekday()]}, "
-            f"{now:%d/%m/%Y às %H:%M} ({cfg.tz}). {cfg.tone} Responda em português brasileiro "
-            "com poucas frases naturais. Use o contexto recente e prefira a última correção. "
-            "Comece com uma solução concreta. Pergunte só se faltar um dado essencial. "
-            "Não invente memórias, consultas, ações nem valores financeiros pessoais. "
-            "Para consultar o caixa, indique 'balanço do mês'. "
+            f"Você é {cfg.name}, assistente de {name}. {cfg.tone} Converse em português brasileiro. "
+            "Seja breve e acolhedora. Retome o fio da conversa e respeite a correção mais recente. "
+            "Dê uma sugestão concreta ou pergunte só o detalhe que falta. "
+            "Ao mudar um plano, mantenha as pessoas e o contexto. Não suponha a localização. "
+            "Não invente memórias, ações ou números pessoais. Para o caixa indique 'balanço do mês'. "
+            f"Hoje é {DAYS[now.weekday()]}, {now:%d/%m/%Y às %H:%M} ({cfg.tz}). "
         )
     if use_tools:
         system += (
@@ -193,19 +195,34 @@ def build(cfg, memory, text, topic, use_tools, *, compact=False):
     # Em conversa curta, a CPU processa menos texto antes da primeira palavra.
     window = 15000
     if compact:
-        window = 2000 if light else 3600
+        window = 1800 if light else 2800
     available = max(0, window - len(text) - (2000 if use_tools else 0))
     history = []
     if local and available:
-        history = memory.history(topic=topic, budget=min(7200, int(available * 0.60)))
+        history = memory.history(
+            topic=topic, budget=min(7200, int(available * 0.60)), compact=compact
+        )
         query = text
         if refers_back(text) and history and not reference(memory, topic, now):
             query += " " + history[-2]["content"][:240]
+        earlier = ""
+        if re.search(
+            r"\b(?:conversa|falamos|conversamos|contei|retomar|continuar|continuando|comentei)\b",
+            plain(text),
+        ):
+            try:
+                day = past_day(plain(text), now)
+            except ValueError:
+                day = None
+            if day:
+                notes = day_notes(memory, topic, day, now.tzinfo, limit=3)
+                earlier = f"Falas de {day:%d/%m/%Y} · " + (" / ".join(notes) or "sem registro")
         refs = [
             f"Assunto atual · {topic}" if topic else "",
+            earlier,
+            local_items(memory, query, topic, now),
             memory.context(query),
             projects.context(memory, query + " " + topic, now),
-            local_items(memory, query, topic, now),
             related(memory, query, topic, history),
         ]
         remaining = available - sum(len(m["content"]) for m in history)
