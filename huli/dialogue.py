@@ -3,7 +3,7 @@
 import re
 from datetime import UTC, timedelta
 
-from .recall import plain, search
+from .recall import plain, search, terms
 
 # Apenas declarações independentes e inequívocas. Não inferimos relações de terceiros.
 PROFILE = {
@@ -244,6 +244,27 @@ def recall_command(text, memory, topic):
             "\n".join(f"#{r['id']} · {r['text'][:200]}" for r in rows)
             or "Ainda não tenho fatos ou preferências registrados."
         )
+    if m := re.fullmatch(r"(?:o que|oq) (?:voce |vc )?(?:ja )?sabe sobre (.+)", key):
+        query = re.sub(r"^(?:a|o|as|os|um|uma) ", "", m[1])
+        if not terms(query):
+            return "Informe o assunto do fato que deseja consultar."
+        rows = search(memory, query, kind="fato", all_terms=True, limit=12)
+        # O nome do assunto pode ser a única ligação entre a pergunta e o fato.
+        with memory.connect() as db:
+            db.create_function("plain", 1, plain)
+            by_topic = db.execute(
+                """SELECT id, text, topic, pinned FROM memory
+                WHERE kind='fato' AND plain(topic)=?
+                ORDER BY pinned DESC,id DESC LIMIT 6""",
+                (query,),
+            ).fetchall()
+        ids = {row["id"] for row in rows}
+        rows.extend(row for row in by_topic if row["id"] not in ids)
+        rows.sort(key=lambda r: (r["topic"] != topic, not r["pinned"]))
+        return (
+            "\n".join(f"#{r['id']} · {r['topic'] or 'Geral'} · {r['text']}" for r in rows[:6])
+            or "Não encontrei fatos guardados sobre esse assunto."
+        )
     # Uma resposta antiga do modelo não é comprovante de um lançamento.
     if re.match(
         r"^(?:(?:o que |do que |oq )?(?:voce |vc )?(?:se )?(?:lembra|recorda)|o que (?:eu )?te pedi)\b",
@@ -255,7 +276,7 @@ def recall_command(text, memory, topic):
     ):
         enabled = m[1].lower().startswith("fix")
         if memory.pin(int(m[2]), enabled):
-            return "Memória fixada." if enabled else "Memória desafixada."
+            return f"Memória {m[2]} fixada." if enabled else f"Memória {m[2]} desafixada."
         return "Não encontrei essa memória."
     explicit = re.fullmatch(
         r"(?:busque|pesquise|buscar|procure|encontre) (?:nas )?memorias(?: sobre| por)?[: ]+(.+)",
@@ -345,6 +366,14 @@ def remember_item(memory, topic, source, answer, now):
 
 def resolve(text, memory, topic, now):
     """Resolve apenas estes verbos locais. Nunca reinterpreta texto recuperado."""
+    if re.match(r"^vence\b", text, re.I):
+        row = focus(memory, topic, now)
+        if not row or row["kind"] != "tarefa" or row["done"]:
+            return (
+                text,
+                "Não executei nada. Diga o número da tarefa, como em “a tarefa 3 vence sexta”.",
+            )
+        return f"a tarefa {row['id']} {text}", None
     m = re.fullmatch(
         r"(priorize|conclua|finalize|transforme|adie|prazo) (?:d?ess[ea]|d?est[ea]|[ad]a? [úu]ltima|o [úu]ltimo) (tarefa|nota|lembrete)(.*)",
         text,

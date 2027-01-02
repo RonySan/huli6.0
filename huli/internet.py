@@ -13,6 +13,7 @@ from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
 
 from .hands import HandError
+from .recall import plain
 
 MAX_BYTES = 1_500_000
 
@@ -76,7 +77,7 @@ def _request(url, data, headers, deadline):
                 "POST" if data is not None else "GET",
                 path,
                 data,
-                {"User-Agent": "HULI/6.4.0", "Accept-Encoding": "identity", **headers},
+                {"User-Agent": "HULI/6.4.1", "Accept-Encoding": "identity", **headers},
             )
             with conn.getresponse() as response:
                 if 300 <= response.status < 400:
@@ -260,6 +261,43 @@ def compare(first, second):
     return "\n".join(lines)
 
 
+def matching(query, title):
+    """Exija cada termo relevante inteiro no título, sem aproximação ortográfica."""
+    ignore = {
+        "o",
+        "que",
+        "e",
+        "a",
+        "os",
+        "as",
+        "de",
+        "da",
+        "do",
+        "das",
+        "dos",
+        "um",
+        "uma",
+        "em",
+        "no",
+        "na",
+        "para",
+        "sobre",
+        "preco",
+        "precos",
+        "reais",
+        "hoje",
+        "agora",
+        "quanto",
+        "custa",
+    }
+
+    def words(value):
+        return set(re.findall(r"\w+(?:\+\+|#)?", plain(value)))
+
+    wanted = words(query) - ignore
+    return bool(wanted and wanted <= words(title))
+
+
 def _public_search(query):
     """A busca de verbetes é uma alternativa identificada, sem chave de API."""
     url = "https://html.duckduckgo.com/html/?" + urlencode({"q": query, "kl": "br-pt"})
@@ -268,7 +306,7 @@ def _public_search(query):
         parser.feed(successful(fetch(url)))
     except (HandError, ValueError):
         pass
-    if parser.results:
+    if any(matching(query, title) for title, _ in parser.results):
         return parser.results, parser.excerpts, ""
     # Um verbete não confirma preço, notícia recente nem disponibilidade.
     if re.search(
@@ -307,18 +345,34 @@ def search(query, key=""):
         snippets = {r["url"]: re.sub(r"<[^>]+>", "", r.get("description", "")) for r in rows}
     else:
         results, snippets, intro = _public_search(query)
-    if not results:
-        return (
-            "Não consegui ler os resultados. Abrir a pesquisa no navegador\nhttps://www.google.com/search?"
-            + urlencode({"q": query})
-        )
     items = {}
     for title, url in results:
+        if not isinstance(title, str) or not isinstance(url, str):
+            continue
+        title = " ".join(unescape(re.sub(r"<[^>]+>", "", title)).split())
+        if not matching(query, title[:180]):
+            continue
+        try:
+            host, _ = validate(url)
+            if host == "localhost" or host.endswith((".local", ".localhost")):
+                continue
+            if re.fullmatch(r"[0-9.]+", host) and not ipaddress.ip_address(host).is_global:
+                continue
+        except (HandError, ValueError):
+            continue
         if url not in items:
             excerpt = " ".join(snippets.get(url, "").split())[:300]
-            items[url] = f"{title[:180]}\n{excerpt}\n{url[:800]}"
+            items[url] = f"Fonte · {title[:180]}\n{excerpt}\n{url}"
         if len(items) == 5:
             break
+    if not items:
+        return (
+            "Não encontrei resultado confiável. Envie o endereço HTTPS de uma página específica para eu ler."
+            "\nAbrir a pesquisa no navegador\nhttps://www.google.com/search?"
+            + urlencode({"q": query})
+        )
+    if len(items) > 1:
+        intro += "Encontrei estas opções. Qual fonte deseja consultar?\n\n"
     return intro + "\n\n".join(items.values())
 
 

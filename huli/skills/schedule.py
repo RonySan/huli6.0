@@ -5,6 +5,7 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 
+from .. import changes
 from ..recall import plain
 
 NAME = "horários"
@@ -61,7 +62,12 @@ def run(text, memory, now):
         if not delay or not m[3].strip():
             return "Informe o texto e um intervalo de 1 minuto a 365 dias."
         due = now + delay
-        ident = memory.add_item("lembrete", m[3].strip(), stamp(due))
+        ident = memory.add_item(
+            "lembrete",
+            m[3].strip(),
+            stamp(due),
+            preview=f"Criar lembrete para {due:%d/%m/%Y às %H:%M}\n{m[3].strip()}",
+        )
         return f"Lembrete {ident} para {due:%d/%m/%Y às %H:%M}."
 
     if m := match(
@@ -73,12 +79,16 @@ def run(text, memory, now):
         with memory.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT due FROM items WHERE kind='lembrete' AND id=? AND done=0", (int(m[1]),)
+                "SELECT due,text FROM items WHERE kind='lembrete' AND id=? AND done=0", (int(m[1]),)
             ).fetchone()
             if not row:
                 return "Não encontrei esse lembrete pendente."
             due = max(now, datetime.fromisoformat(row[0]).astimezone(now.tzinfo)) + delay
+            changes.authorize(f"Adiar lembrete {m[1]} para {due:%d/%m/%Y às %H:%M}\n{row['text']}")
             db.execute("UPDATE items SET due=? WHERE id=?", (stamp(due), int(m[1])))
+            changes.verify(
+                db, "items", int(m[1]), kind="lembrete", text=row["text"], due=stamp(due), done=0
+            )
         return f"Lembrete {m[1]} adiado para {due:%d/%m/%Y às %H:%M}."
 
     if m := match(
@@ -89,6 +99,7 @@ def run(text, memory, now):
         if not 1 <= len(msg) <= 300 or int(m[1]) > 23 or int(m[2]) > 59:
             return "Use um horário válido e uma mensagem de até 300 caracteres."
         with memory.connect() as db:
+            changes.authorize(f"Ativar lembrete diário às {clock}\n{msg}")
             db.execute(
                 "INSERT OR IGNORE INTO recurring(text,clock,next_due) VALUES(?,?,?)",
                 (msg, clock, stamp(daily_after(now, clock))),
@@ -96,6 +107,7 @@ def run(text, memory, now):
             row = db.execute(
                 "SELECT id FROM recurring WHERE text=? AND clock=?", (msg, clock)
             ).fetchone()
+            changes.require(row is not None)
         return f"Recorrência {row[0]} ativa todos os dias às {clock}. Para interromper, diga cancelar recorrência {row[0]}."
     if match(r"(?:listar |minhas )?(?:recorr[eê]ncias|lembretes di[aá]rios)[?.!]?"):
         with memory.connect() as db:
@@ -106,7 +118,13 @@ def run(text, memory, now):
         )
     if m := match(r"(?:cancelar|cancele) (?:a )?recorr[eê]ncia (\d{1,15})[.!]?"):
         with memory.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT text,clock FROM recurring WHERE id=?", (int(m[1]),)).fetchone()
+            if not row:
+                return "Recorrência não encontrada."
+            changes.authorize(f"Cancelar recorrência {m[1]} das {row['clock']}\n{row['text']}")
             result = db.execute("DELETE FROM recurring WHERE id=?", (int(m[1]),))
+            changes.absent(db, "recurring", int(m[1]))
         return (
             "Repetições futuras canceladas." if result.rowcount else "Recorrência não encontrada."
         )

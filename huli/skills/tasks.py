@@ -13,7 +13,7 @@ def run(text, memory, now):
     )
     if match:
         ident = memory.add_item("tarefa", match[1].strip())
-        return f"Tarefa {ident} criada."
+        return f"Tarefa {ident} criada · {match[1].strip()}"
     if re.fullmatch(
         r"quantas tarefas(?: pendentes)? (?:eu )?tenho(?: pendentes| em aberto)?[\s?.!]*",
         text,
@@ -39,5 +39,5 @@ def run(text, memory, now):
     )
     if match:
         if memory.finish("tarefa", int(match[1])):
-            return "Tarefa concluída."
+            return f"Tarefa concluída. A tarefa {match[1]} saiu das pendências."
         return "Não encontrei essa tarefa pendente."

@@ -60,11 +60,11 @@ class Router:
             answer, proposal = self.local.answer(text, hands, topic, on_delta=on_delta)
             return "ollama", answer, proposal
         except EngineError as exc:
-            return "regras", f"{exc}\n{self.rules.answer(text, topic)[0]}", None
-
-    def continue_after_tool(self, context, tool, result, hands):
-        answer, proposal = self.local.continue_after_tool(context, tool, result, hands)
-        return "ollama", answer, proposal
+            return (
+                "regras",
+                f"{exc}\nHora, tarefas, notas e finanças continuam disponíveis.\n{self.rules.answer(text, topic)[0]}",
+                None,
+            )
 
     def propose(self, text, scope):
         if not eligible(text, self.cfg, scope):

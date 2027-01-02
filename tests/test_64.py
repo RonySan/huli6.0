@@ -161,7 +161,15 @@ def test_privacidade_e_retomada_api(api, request_api):
         body = {"text": text, "topic": "Oficina", "scope": scope}
         return request_api("POST", "/api/chat?stream=true", json=body).json()["result"]["text"]
 
-    send("Meu filho se chama Caio")
+    proposed = request_api(
+        "POST",
+        "/api/chat?stream=true",
+        json={"text": "Meu filho se chama Caio", "topic": "Oficina"},
+    ).json()["result"]["hand_proposal"]
+    assert "Caio" in proposed["preview"]
+    assert request_api(
+        "POST", "/api/hands/decision", json={"ticket": proposed["ticket"], "action": "approve"}
+    ).is_success
     send("Eu gosto de queijo", "private")
     send("sim", "private")
     send("Guarde que ela gosta de azul", "private")

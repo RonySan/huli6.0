@@ -15,7 +15,7 @@
       <h1>HULI</h1>
       <p>Entre no seu servidor pessoal.</p>
       <label for="token">Token de acesso</label>
-      <input id="token" type="password" required autocomplete="current-password" placeholder="Cole o token do servidor">
+      <input id="token" type="password" required autocomplete="off" placeholder="Cole o token do servidor">
       <button class="primary">Entrar</button>
       <small id="loginError" role="alert"></small>
     </form>
@@ -67,6 +67,7 @@
         <div class="voice-tools">
           <button type="button" id="continuous" aria-pressed="false">Ativar escuta contínua</button>
           <button type="button" id="stopVoice" hidden>Parar voz</button>
+          <button type="button" id="cancelReply" hidden>Cancelar resposta</button>
           <select id="profile" aria-label="Voz da resposta" hidden><option value="">Voz padrão</option></select>
         </div>
         <div class="options">

@@ -143,10 +143,19 @@ def test_voice_punctuation_and_counts(local):
 
 
 def test_read_and_reverse_via_http(request_api):
-    def ask(text):
-        return request_api("POST", "/api/chat", json={"text": text}).json()
+    def ask(text, preview=None):
+        result = request_api("POST", "/api/chat", json={"text": text}).json()
+        if preview:
+            proposed = result["hand_proposal"]
+            assert preview in proposed["preview"]
+            return request_api(
+                "POST",
+                "/api/hands/decision",
+                json={"ticket": proposed["ticket"], "action": "approve"},
+            ).json()
+        return result
 
-    assert "registrada" in ask("Despesa: R$ 1,00 teste")["text"]
+    assert "registrada" in ask("Despesa: R$ 1,00 teste", "R$ 1,00")["text"]
     assert "R$ 1,00" in ask("Qual o valor da despesa de teste?")["text"]
-    assert "estornado" in ask("Apagar o lançamento 1.")["text"]
+    assert "estornado" in ask("Apagar o lançamento 1.", "Estornar lançamento 1")["text"]
     assert "Saldo R$ 0,00" in ask("balanço do mês")["text"]

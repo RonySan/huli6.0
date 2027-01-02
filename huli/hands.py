@@ -18,6 +18,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import datetime
@@ -79,6 +80,7 @@ class Hands:
         self.timeout = timeout
         self.pending = {}
         self.lock = threading.Lock()
+        self.file_lock = threading.Lock()
 
     # -- confinamento -----------------------------------------------------
 
@@ -193,10 +195,23 @@ class Hands:
         target.parent.mkdir(parents=True, exist_ok=True)
         # A pasta pode ter sido criada agora; reconfere o confinamento.
         target = self.resolve(path)
-        temporary = target.with_name(target.name + ".huli-tmp")
-        temporary.write_text(content, encoding="utf-8")
-        os.replace(temporary, target)
-        return f"Arquivo {self._relative(target)} escrito ({len(content)} caracteres)."
+        existed = target.exists()
+        self._replace(target, content)
+        state = "Arquivo atualizado" if existed else "Arquivo criado"
+        return f"{state} · {self._relative(target)} escrito e conferido ({len(content)} caracteres)."
+
+    @staticmethod
+    def _replace(target, text):
+        data = text.encode("utf-8")
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as out:
+            temporary = Path(out.name)
+        try:
+            temporary.write_bytes(data)
+            os.replace(temporary, target)
+            if not target.is_file() or target.read_bytes() != data:
+                raise HandError("O conteúdo relido é diferente. Confira o arquivo.")
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def _edit_file(self, path, old, new):
         if not isinstance(old, str) or not old or not isinstance(new, str):
@@ -213,7 +228,7 @@ class Hands:
             raise HandError("Não encontrei esse trecho no arquivo.")
         if count > 1:
             raise HandError("Esse trecho aparece mais de uma vez; dê mais contexto.")
-        target.write_text(text.replace(old, new, 1), encoding="utf-8")
+        self._replace(target, text.replace(old, new, 1))
         return f"Arquivo {self._relative(target)} editado."
 
     def _make_folder(self, path):
@@ -221,6 +236,8 @@ class Hands:
         if target.exists():
             raise HandError("Essa pasta já existe.")
         target.mkdir(parents=True)
+        if not target.is_dir():
+            raise HandError("Não consegui confirmar a criação da pasta.")
         return f"Pasta {self._relative(target)}/ criada."
 
     def _trash_file(self, path):
@@ -235,7 +252,11 @@ class Hands:
         while destination.exists():
             counter += 1
             destination = trash / f"{stamp}-{counter}-{target.name}"
+        if trash.is_symlink() or trash.resolve().parent != self._base():
+            raise HandError("Confira o local da lixeira interna.")
         shutil.move(str(target), str(destination))
+        if target.exists() or not destination.exists():
+            raise HandError("Não consegui confirmar a movimentação para a lixeira.")
         return (
             f"{self._relative(target)} movido para a lixeira interna "
             f"({TRASH}/{destination.name}). Nada foi apagado de forma definitiva."
@@ -438,8 +459,18 @@ class Hands:
         """Registra um pedido pendente. Nada executa sem aprovação."""
         if tool not in WRITE_TOOLS:
             raise HandError("Essa ação não precisa de aprovação.")
+        if "path" in args:
+            target = self.resolve(args["path"])
+            context = self._version(target)
         preview = self.preview(tool, args)
         return self._queue(tool, preview, args, context)
+
+    @staticmethod
+    def _version(target):
+        if not target.exists():
+            return (str(target), None)
+        info = target.stat()
+        return str(target), info.st_ino, info.st_size, info.st_mtime_ns
 
     def external(self, tool, preview, execute):
         # Só o roteador de comandos explícitos registra estas funções. A interface
@@ -485,11 +516,23 @@ class Hands:
         try:
             if entry["execute"]:
                 result = entry["execute"]()
+            elif "path" in entry["args"]:
+                # Duas aprovações simultâneas não podem validar o mesmo estado anterior.
+                with self.file_lock:
+                    target = self.resolve(entry["args"]["path"])
+                    if (self._version(target) != entry["context"]
+                            or self.preview(entry["tool"], entry["args"]) != entry["preview"]):
+                        raise HandError("O arquivo mudou desde a prévia. Confira e peça novamente.")
+                    result = self._execute(entry["tool"], entry["args"])
             else:
                 result = self._execute(entry["tool"], entry["args"])
         except HandError as error:
-            result = f"Não consegui: {error}"
-        log.info("acao=maos_executada ferramenta=%s", entry["tool"])
+            log.warning("acao=maos_falhou ferramenta=%s", entry["tool"])
+            return f"Não consegui: {error}", None, entry["tool"]
+        except (OSError, UnicodeError):
+            log.warning("acao=maos_sem_confirmacao ferramenta=%s",entry["tool"])
+            return "Não consegui confirmar a operação. Confira o destino antes de repetir.", None, entry["tool"]
+        log.info("acao=maos_decisao_processada ferramenta=%s", entry["tool"])
         return result, entry["context"], entry["tool"]
 
     def schemas(self):

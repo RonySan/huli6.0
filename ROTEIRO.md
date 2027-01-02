@@ -1,4 +1,4 @@
-# Como estudar a HULI 6.4.0
+# Como estudar a HULI 6.4.1
 
 Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para criar o banco de treino, defina `HULI_DB=data/estudo.sqlite3` e reinicie. Abra o servidor em uma janela e o terminal em outra. A cada etapa, faça uma mudança pequena, execute os testes e observe o que realmente mudou.
 
@@ -7,17 +7,19 @@ Comece com uma cópia do projeto, um banco de treino e `HULI_ENGINE=rules`. Para
 **“HULI, tarefa: revisar a bomba”**
 
 1. O formulário em `huli/web/index.html` dispara o evento tratado em `app.js`. O terminal envia o mesmo formato de JSON.
-2. A função `protect` em `huli/api.py` verifica o token. O modelo `Message` valida o texto e o escopo. A rota chama `Assistant.ask`.
+2. A função `protect` em `huli/api.py` verifica o token ou as duas partes da sessão temporária de `huli/sessions.py`. O modelo `Message` valida o texto e o escopo. A rota chama `Assistant.request`, que prepara a revisão e chama o executor interno `ask`.
 3. O assistente remove o nome de chamada e fornece a hora local a `dispatch`. Cada módulo de ferramenta pode recusar o pedido devolvendo `None`.
-4. `tasks.run` reconhece o comando e pede à memória que crie uma linha em `items`. O ID volta para o cliente, que mostra a resposta. Mesmo com o Ollama parado, o comando funciona.
+4. `tasks.run` reconhece o comando e pede à memória que crie uma linha em `items`. Em `huli/changes.py`, `authorize` interrompe a primeira tentativa e devolve a prévia. Ao aprovar, uma segunda passagem confere a prévia, insere a linha e relê os campos com `verify`. Só então o ID volta para o cliente. Mesmo com o Ollama parado, o comando funciona.
 5. Abra o outro cliente e digite `tarefas`. Confira o mesmo ID. O servidor é o ponto de compartilhamento.
 
 **“Como organizar uma rotina de estudos?”**
 
 1. A mesma rota recebe a mensagem. Nenhuma ferramenta a reconhece.
-2. Em Local, o roteador escolhe o Ollama. A função `context` seleciona informações pertinentes do banco. O motor transforma o pedido em mensagens para o modelo instalado.
+2. Em Local, o roteador escolhe o Ollama. A função `build` em `huli/brain/context.py` seleciona informações pertinentes do banco. O motor transforma o pedido em mensagens para o modelo instalado.
 3. Se o modelo falhar, entram as regras e uma indicação de como recuperar a conexão. As respostas de indisponibilidade ficam fora do histórico.
 4. Em Trabalho, uma tarefa pública elegível pode abrir uma revisão. O primeiro pedido só gera uma proposta. A confirmação usa outra rota e a reserva mensal acontece antes da chamada externa. A voz segue exclusivamente os caminhos locais.
+
+**Ensaio de falha da 6.4.1.** Em `tests/test_641.py`, procure `test_sql_aceito_sem_estado_esperado_falha_e_reverte`. Siga o gatilho que desfaz uma atualização e veja como a exceção sai do bloco de transação antes da resposta. Compare com `huli/intent.py`, que recusa pedidos ambíguos e filtra confirmações geradas. Para estudar o cancelamento, siga `request_id` de `liveChat` até `Generation.cancel` e rode `tests/test_641_http.py`. O teste fecha o socket de um servidor HTTP local durante duas etapas diferentes.
 
 **Para observar a diferença**, abra as ferramentas do navegador em Rede, filtre por `/api/` e compare a aba de resposta dos dois pedidos. O cabeçalho de autenticação é confidencial. Ao compartilhar uma captura, use apenas a parte da resposta que você quer mostrar.
 
@@ -122,7 +124,7 @@ Construa uma ferramenta de controle de manutenção. Comece com “abrir OS: rev
 | `alerts.py` e `accounts.py` | Guardam a autorização e registram as tentativas de entrega | Simule um erro da Meta nos testes e verifique que o envio não é repetido |
 | `deploy/ativar-servidor.sh` | Configura os complementos do Ubuntu | Confira a unidade, os caminhos e a VPN antes de migrar |
 
-## Laboratório de conversa e memória • 6.4.0
+## Laboratório de conversa e memória • 6.4.1
 
 Rode `python -m pytest tests/test_64.py -q` no ambiente virtual. Comece pelo cenário de parentesco e repita as perguntas em dois assuntos distintos.
 

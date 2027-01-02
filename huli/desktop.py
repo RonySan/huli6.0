@@ -130,10 +130,17 @@ def open_app(hands, requested):
             k: v for k, v in os.environ.items() if not k.upper().startswith(("HULI_", "OPENAI_"))
         }
         try:
-            subprocess.Popen(args, shell=False, cwd=str(Path.home()), env=env)
+            process = subprocess.Popen(args, shell=False, cwd=str(Path.home()), env=env)
         except OSError:
             raise HandError("O Windows não conseguiu iniciar o programa.") from None
-        return f"Abertura de {name} solicitada ao Windows."
+        if not process or not process.pid:
+            raise HandError("Não consegui confirmar a criação do processo.")
+        status = process.poll()
+        if status is not None:
+            return f"Processo {process.pid} encerrado com código {status}. Abertura de {name} não confirmada."
+        if kind == "start":
+            return f"O Windows recebeu a solicitação para {name} pelo Explorer (PID {process.pid}). Janela não verificada."
+        return f"Processo de {name} em execução (PID {process.pid}). Janela não verificada."
 
     return hands.external(
         "abrir_programa", f"Abrir no Windows que executa a HULI\n{name}\n{identity}", launch
@@ -184,6 +191,8 @@ def move_plan(hands, pairs):
                         dst.unlink()
                         raise
                     done.append((src, dst))
+                    if src.exists() or not dst.is_file() or dst.stat().st_ino != inode:
+                        raise HandError("Movimento não confirmado.")
             except (OSError, HandError):
                 failed = []
                 for src, dst in reversed(done):

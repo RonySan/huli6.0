@@ -87,7 +87,7 @@ def test_sem_chave_fontes_e_privacidade(cfg, monkeypatch):
         if "duckduckgo" in url:
             return internet.Page(url, 202, "Desafio")
         assert "pt.wikipedia.org" in url
-        row = {"title": "Linguagem de programação", "snippet": "Um <b>exemplo</b>."}
+        row = {"title": "Linguagem de programação Python", "snippet": "Um <b>exemplo</b>."}
         return internet.Page(url, 200, json.dumps({"query": {"search": [row]}}))
 
     monkeypatch.setattr(internet, "fetch", fetch)

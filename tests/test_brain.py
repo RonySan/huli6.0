@@ -150,7 +150,7 @@ def test_scope_and_model_selection(enabled):
     assert eligible(request, replace(enabled, engine="openai"), "work")
     assert not eligible("openai: tarefa", replace(enabled, engine="rules"), "work")
     assert not eligible("openai: tarefa", replace(enabled, cloud_enabled=False), "work")
-    assert not eligible("openai: dados de Rony.", enabled, "work")
+    assert not eligible(f"openai: dados de {enabled.user}.", enabled, "work")
     assert not eligible("openai: teste@exemplo.org", enabled, "work")
 
 

@@ -30,7 +30,7 @@ ACTIONS = [
 ]
 
 
-def dispatch(text, memory, now):
+def dispatch(text, memory, now, topic=""):
     if re.fullmatch(
         r"(?:novidades|(?:novas )?a[cç][oõ]es|ajuda a[cç][oõ]es)[?.!]*", text, re.IGNORECASE
     ):
@@ -40,7 +40,10 @@ def dispatch(text, memory, now):
         lines.append(f"{hands.DESCRIPTION}\n{hands.EXAMPLE}")
         return "ajuda", "\n\n".join(lines)
     for skill in SKILLS:
-        result = skill.run(text, memory, now)
+        if skill is memories:
+            result = skill.run(text, memory, now, topic)
+        else:
+            result = skill.run(text, memory, now)
         if result is not None:
             return skill.NAME, result
     return None

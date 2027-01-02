@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from urllib.parse import parse_qsl
 
-from . import internet, planning
+from . import changes, internet, planning
 from .accounts import Accounts
 from .brain.router import PRIVATE
 from .brain.engines import EngineError
@@ -136,7 +136,11 @@ class Connections:
             return excerpts or "Sem mensagens do webhook."
         if match(r"apagar mensagens (?:do )?whatsapp"):
             with self.bot.memory.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                count = db.execute("SELECT count(*) FROM inbox").fetchone()[0]
+                changes.authorize(f"Apagar todas as {count} mensagens da caixa local de WhatsApp")
                 db.execute("DELETE FROM inbox")
+                changes.require(not db.execute("SELECT 1 FROM inbox LIMIT 1").fetchone())
             return "Mensagens removidas da caixa local."
         if match(r"agenda google"):
             external()
@@ -208,18 +212,24 @@ class Connections:
             if PRIVATE.search(m[1]) or not re.fullmatch(r"[\w .,\'-]{1,80}", m[1]):
                 return "Informe apenas a cidade, por exemplo tempo em São Paulo."
             return internet.weather(m[1])
-        if m := match(
-            r"(?:pesquise na internet|busque na internet|pesquise|pesquisar|busque|pre[cç]o de|quanto custa)[: ]+(.+)"
+        definition = match(r"o que [eé] (?:[oa] )?([\w+#-]{2,64})[?.!]*")
+        if m := definition or match(
+            r"(?:pesquise na internet|busque na internet|pesquise|pesquisar|busque|buscar na internet|pre[cç]o de|quanto custa)[: ]+(.+)"
         ):
             external()
             if PRIVATE.search(m[1]) or re.search(
                 r"\b" + re.escape(self.cfg.user) + r"\b", m[1], re.I
             ):
                 raise HandError("Essa busca parece pessoal. Use apenas termos públicos.")
+            if definition and self.bot.memory.list(1, query=m[1]):
+                return "Esse termo aparece na sua memória local. Para consultar seus registros, use “o que você sabe sobre” e o termo."
             query = m[1]
             if text.lower().startswith(("preço", "preco", "quanto custa")):
                 query += " preço em reais"
-            return internet.search(query, self.cfg.search_key)
+            try:
+                return internet.search(query, self.cfg.search_key)
+            except (HandError, ValueError, AttributeError, KeyError, TypeError):
+                return "Não encontrei resultado confiável. Envie o endereço HTTPS de uma página específica para eu ler."
         return None
 
     def address(self, value):

@@ -1,6 +1,6 @@
-# HULI 6.4.0 • assistente pessoal em Python
+# HULI 6.4.1 • assistente pessoal em Python
 
-Projeto educacional 6.4.0, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
+Projeto educacional 6.4.1, para uma pessoa e vários aparelhos. O servidor mantém a conversa, os dados e as ferramentas. O navegador e o terminal chamam a mesma API. Comece pelo modo de regras se quiser estudar sem instalar modelos. O padrão de fábrica tenta o Ollama para conversas e continua aceitando comandos quando o modelo está indisponível.
 
 **Ordem de leitura** — veja a árvore, faça o primeiro teste, abra os arquivos Python e siga [o roteiro de estudo](ROTEIRO.md). A [verificação por requisito](VERIFICACAO.md) registra o que foi testado e os limites desta versão.
 
@@ -11,7 +11,65 @@ Projeto educacional 6.4.0, para uma pessoa e vários aparelhos. O servidor mant�
 3. O atualizador mantém o token, o banco ativo e a personalidade. Em caso de falha de cópia, ele tenta restaurar os arquivos substituídos. Ele instala a voz brasileira Helena quando ainda não há voz neural configurada ou quando a voz é a Faber padrão. O instalador testa o som antes de atualizar o `.env`. Se o Ollama já estiver instalado, também tenta baixar o modelo local configurado quando ele estiver ausente. A escuta usa o faster-whisper na CPU. O atualizador baixa o modelo multilíngue base (cerca de 148 MB) e seus pacotes. Reserve espaço e internet para os downloads. Eventuais pendências aparecem no console.
 4. Abra **INICIAR_HULI.bat** na pasta de destino, entre com o token de sempre e digite `rotinas`. Para testar as mãos, peça `Crie o arquivo teste.txt com Bom dia`, confira a prévia, aprove e peça `Leia o arquivo teste.txt`. Para receber uma mudança em Python ou `.env`, reinicie o processo do servidor. Uma recarga do Chrome atualiza a interface.
 
-## Primeiros minutos com a 6.4.0
+## O que mudou na 6.4.1 e como conferir no PC
+
+Use **Local** e crie registros de teste. Em cada exemplo, substitua `N` pelo número que a própria HULI exibir. O mesmo ID pode identificar coisas diferentes em Memória e no caixa.
+
+### 1. Conferir antes de confirmar
+
+Na conversa por texto ou voz e no terminal, pedidos de alteração abrem a prévia que já existe para as mãos. Leia o conteúdo, o destino, o ID e o horário, quando houver. **Recusar** descarta a proposta. **Aprovar** permite uma tentativa durante dez minutos. Um pedido de créditos usa a revisão de dois minutos descrita na seção 4.
+
+A HULI relê o estado do registro na mesma transação de escrita. Se a conferência falhar, a transação é revertida. Se houver falha de comunicação, consulte a lista antes de repetir. As mãos conferem o arquivo gravado ou o destino da movimentação. Para programas, a HULI informa o processo observado e se o Windows recebeu a solicitação. A janela deve ser conferida no PC.
+
+Teste com `Tarefa: vistoria de ensaio`. Recuse, consulte `tarefas`, repita e aprove. Confira o novo ID. Tente também `dá baixa naquela tarefa lá` e um número inexistente. Confira a orientação ou o erro e releia a lista. Ações confusas devem ser reformuladas em um pedido de cada vez. Em conversa aberta, só considere comprovante o resultado da ferramenta. Uma resposta gerada pode conter erros de linguagem.
+
+### 2. Testar as frases que falharam
+
+| O que digitar | Como conferir |
+| --- | --- |
+| Logo após criar a tarefa, `vence sexta`. Depois, `a tarefa N vence sexta` ou `prazo da tarefa N para sexta` | Veja a data completa na prévia e na resposta. Confira `tarefas`. A forma curta precisa de uma tarefa em foco no assunto. |
+| `prazo da tarefa N para 05/01` e `prazo da tarefa N para amanhã` | Consulte `tarefas` depois de aprovar cada alteração. Confira também `agenda da semana` se o vencimento estiver nos próximos sete dias. |
+| `prazo da tarefa N para sexta ou sábado` e `a tarefa N vence 31/02` | O prazo anterior deve permanecer visível. |
+| `Me lembre amanhã às 09:30 de revisar a janela`, depois `cancele o lembrete N` | Confira `lembretes`. Repita com um segundo lembrete e `apague o lembrete N`. Ambos saem dos pendentes. |
+| `Compras: café de ensaio`, `lista de compras`, `marque o item N como comprado` | Consulte a lista e repita a última frase. Na segunda vez o item já estará fora das pendências. |
+| `Anote: conferir portão lateral`, `busque portão nas minhas anotações`, `busque lavanda nas minhas notas` | A consulta procura somente nas notas locais. `Buscar nas anotações` pede a palavra que falta. |
+| `Que horas são e que dia é hoje?` e `Que dia é hoje / que horas são?` | A origem é **relógio** mesmo com o Ollama parado. |
+
+A semana é contada a partir de hoje, incluindo hoje. Em 02/01/2027, sábado, “sexta” resulta em 08/01/2027. O padrão sem hora é **23:59** no fuso configurado. Use dois dígitos em `DD/MM` para a próxima ocorrência válida ou `DD/MM/AAAA` para escolher o ano. Exemplo com hora explícita — `prazo da tarefa N para sexta às 15:30`.
+
+### 3. Acompanhar ou interromper o Ollama
+
+No Chrome, confira a versão no topo e peça `diagnóstico ollama`. Abra um assunto e pergunte “Que lanche simples vale levar numa caminhada? Responda em uma frase.” Cronometre do envio até aparecer o primeiro texto e até aparecer a resposta final. Repita com “E se chover?”. Acompanhe o contador e os blocos de texto. A fala começa após a resposta completa.
+
+Peça uma história longa, use **Cancelar resposta** durante a espera e repita durante a geração. Envie `hora e data` logo depois. Reabra o assunto e confira que a resposta parcial ficou fora do histórico. O botão **Parar voz** interrompe a reprodução. Com o Ollama fechado, faça uma pergunta livre. A mensagem deve explicar a falha e os comandos disponíveis. Reabra o Ollama para retomar a conversa.
+
+### 4. Conferir as fontes
+
+Experimente `o que é o Ollama?`, `pesquise Java` e uma palavra inventada. Confira os termos inteiros no título e o endereço de cada fonte. Se houver várias opções, escolha pelo endereço. Se faltar correspondência confiável, use `leia https://ollama.com`. O filtro avalia a correspondência do título, e a veracidade do conteúdo ainda depende da fonte. Um termo de definição encontrado na memória recebe orientação de consulta local. Em **Privado**, repita a busca para conferir o bloqueio.
+
+### 5. Guardar um fato
+
+Abra o assunto `Oficina`. Diga `Guarde que o armário é verde` ou `Lembre que o armário é verde`. Confira a prévia, aprove e procure a linha do tipo **fato** em **Memória**. Pergunte `o que você sabe sobre o armário?` e `o que você sabe sobre Oficina?`. Use `fixe a memória N`, confira os fixados, depois `apagar memória N`. Repita a pergunta. A consulta de fatos ignora conversas antigas. As preferências explícitas e os campos de perfil continuam com seu tratamento específico.
+
+### 6. Recarregar com a sessão válida
+
+Em `http://127.0.0.1:8000` ou no endereço HTTPS privado, faça login, aperte **F5** na mesma aba e consulte `tarefas`. A sessão tem validade máxima de oito horas e termina ao sair ou reiniciar o servidor. O recarregamento volta à tela inicial da conversa. Use **Geral** para escolher novamente um assunto.
+
+O token permanente vai no cabeçalho do login. O navegador usa uma prova temporária da aba em `sessionStorage` junto com um cookie aleatório `HttpOnly`, `SameSite=Strict`, restrito a `/api` e marcado `Secure` em HTTPS. As duas partes são obrigatórias. A HULI mantém as sessões na RAM. A barra de endereços, o histórico de navegação e o log da aplicação devem estar livres da credencial. Clique em **Sair**, recarregue e confira a tela de entrada. Em acesso HTTP fora do computador local ou se o armazenamento da aba estiver indisponível, a tela avisa que será preciso entrar de novo ao recarregar.
+
+### Testes automatizados
+
+Na pasta da instalação, abra o PowerShell. Os testes usam dados temporários e servidores de teste. Os ensaios manuais acima complementam a suíte.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q -W error
+.\.venv\Scripts\python.exe -m pytest -q tests\test_641.py tests\test_641_http.py
+```
+
+Veja [a autoverificação e o resumo por arquivo](VERIFICACAO.md). A atualização preserva os valores configurados. Uma instalação nova vem com internet, resumo às **07:00** e monitor do MEDYNX ativos. HTTP 200 com conteúdo que o monitor não consegue conferir continua sendo **inconclusivo**.
+
+## Primeiros minutos com a 6.4.1
 
 **No notebook.** Feche o servidor anterior com **Ctrl+C**, mantenha o Ollama aberto e execute **INICIAR_HULI_LEVE.bat** na pasta da instalação. Essa opção usa `qwen3:4b-instruct` e baixa cerca de 2,5 GB no primeiro uso se o modelo estiver ausente. O modo leve vale para a janela atual. Para voltar ao modelo do `.env`, encerre o processo e abra **INICIAR_HULI.bat**. Depois de entrar, confira a versão no topo da conversa. Se necessário use **Ctrl+F5**. Envie “diagnóstico ollama” para ver qual modelo está ativo.
 
@@ -162,7 +220,7 @@ Reinicie. Em **Central**, use **Revisar ativação**, confira na Meta o texto ex
 ## Árvore do projeto
 
 ```text
-HULI-6.4.0/
+HULI-6.4.1/
 ├── .env.example
 ├── .gitignore
 ├── ATIVAR_VOZ_FEMININA.bat
@@ -176,6 +234,67 @@ HULI-6.4.0/
 ├── backup.py
 ├── cadastrar_voz.py
 ├── conectar_google.py
+├── deploy/
+│   ├── ativar-servidor.sh
+│   ├── huli-backup.service
+│   ├── huli-backup.timer
+│   ├── huli.service
+│   └── instalar-ubuntu.sh
+├── huli/
+│   ├── __init__.py
+│   ├── accounts.py
+│   ├── alerts.py
+│   ├── api.py
+│   ├── assistant.py
+│   ├── brain/
+│   │   ├── __init__.py
+│   │   ├── budget.py
+│   │   ├── context.py
+│   │   ├── engines.py
+│   │   ├── router.py
+│   │   └── transport.py
+│   ├── changes.py
+│   ├── config.py
+│   ├── connections.py
+│   ├── continuity.py
+│   ├── desktop.py
+│   ├── dialogue.py
+│   ├── hands.py
+│   ├── intent.py
+│   ├── internet.py
+│   ├── memory.py
+│   ├── planning.py
+│   ├── recall.py
+│   ├── relationships.py
+│   ├── routines.py
+│   ├── sessions.py
+│   ├── skills/
+│   │   ├── __init__.py
+│   │   ├── calculator.py
+│   │   ├── clock.py
+│   │   ├── finances.py
+│   │   ├── ledger.py
+│   │   ├── memories.py
+│   │   ├── notes.py
+│   │   ├── organization.py
+│   │   ├── projects.py
+│   │   ├── reminders.py
+│   │   ├── router.py
+│   │   ├── schedule.py
+│   │   ├── shopping.py
+│   │   └── tasks.py
+│   ├── speech.py
+│   ├── voice.py
+│   ├── web/
+│   │   ├── app.js
+│   │   ├── capture.js
+│   │   ├── central.js
+│   │   ├── continuous.js
+│   │   ├── index.html
+│   │   ├── style.css
+│   │   └── voice.js
+│   ├── whatsapp.py
+│   └── xtts_local.py
 ├── iniciar_huli.py
 ├── instalar_escuta.py
 ├── instalar_helena.py
@@ -189,69 +308,13 @@ HULI-6.4.0/
 ├── requirements.txt
 ├── servidor.py
 ├── terminal.py
-├── deploy/
-│   ├── ativar-servidor.sh
-│   ├── huli-backup.service
-│   ├── huli-backup.timer
-│   ├── huli.service
-│   └── instalar-ubuntu.sh
-├── huli/
-│   ├── __init__.py
-│   ├── accounts.py
-│   ├── alerts.py
-│   ├── api.py
-│   ├── assistant.py
-│   ├── config.py
-│   ├── connections.py
-│   ├── continuity.py
-│   ├── desktop.py
-│   ├── dialogue.py
-│   ├── hands.py
-│   ├── internet.py
-│   ├── memory.py
-│   ├── planning.py
-│   ├── recall.py
-│   ├── relationships.py
-│   ├── routines.py
-│   ├── speech.py
-│   ├── voice.py
-│   ├── whatsapp.py
-│   ├── xtts_local.py
-│   ├── brain/
-│   │   ├── __init__.py
-│   │   ├── budget.py
-│   │   ├── context.py
-│   │   ├── engines.py
-│   │   ├── router.py
-│   │   └── transport.py
-│   ├── skills/
-│   │   ├── __init__.py
-│   │   ├── calculator.py
-│   │   ├── clock.py
-│   │   ├── finances.py
-│   │   ├── ledger.py
-│   │   ├── memories.py
-│   │   ├── notes.py
-│   │   ├── organization.py
-│   │   ├── projects.py
-│   │   ├── reminders.py
-│   │   ├── schedule.py
-│   │   ├── shopping.py
-│   │   ├── router.py
-│   │   └── tasks.py
-│   └── web/
-│       ├── app.js
-│       ├── capture.js
-│       ├── central.js
-│       ├── continuous.js
-│       ├── index.html
-│       ├── style.css
-│       └── voice.js
 └── tests/
     ├── conftest.py
     ├── test_62.py
     ├── test_633.py
     ├── test_64.py
+    ├── test_641.py
+    ├── test_641_http.py
     ├── test_actions.py
     ├── test_api.py
     ├── test_brain.py
@@ -318,7 +381,7 @@ Com `HULI_ENGINE=ollama` e `HULI_OLLAMA_MODEL=qwen3:8b`, inicie a HULI. Se o ser
 | [Qwen3 14B](https://ollama.com/library/qwen3:14b), em torno de 9,3 GB | Revisões mais complexas e textos técnicos locais | Tende a lidar melhor com instruções longas e nuances de português, com mais RAM e tempo de CPU por resposta. |
 | [Qwen3 4B Instruct](https://ollama.com/library/qwen3:4b-instruct), cerca de 2,5 GB | Notebook limitado ou voz com muita espera | Menor latência provável, com mais chances de perder detalhes em tarefas complexas. |
 
-Os tamanhos são dos modelos publicados. A memória de execução também inclui o contexto e as estruturas de inferência. Planeje para CPU e RAM, sem contar com aceleração da RX 550 de 4 GB. O desempenho depende da geração exata do Ryzen 5, do contexto e de outros serviços. A HULI limita a uma geração local por vez, pede 8.192 tokens de contexto, até 768 de saída e desliga a etapa extra de reflexão do Qwen3 para favorecer conversa. Em conversas curtas, a HULI reduz o histórico e as referências enviadas ao modelo local. O navegador mostra os blocos de texto enquanto chegam. Somente a resposta concluída entra no histórico. O limite padrão de 90 segundos vale para a espera por dados, incluindo o início da geração. A HULI também verifica um limite de cinco minutos a cada linha recebida. Uma resposta interrompida fica fora do histórico. Aumente `HULI_OLLAMA_TIMEOUT` até 300 se necessário. Modelos médios locais geralmente têm menor capacidade que grandes modelos de nuvem, especialmente em raciocínio longo e código amplo.
+Os tamanhos são dos modelos publicados. A memória de execução também inclui o contexto e as estruturas de inferência. Planeje para CPU e RAM, sem contar com aceleração da RX 550 de 4 GB. O desempenho depende da geração exata do Ryzen 5, do contexto e de outros serviços. A HULI limita a uma geração local por vez, pede uma janela de 4.096 tokens para entradas curtas sem ferramentas ou de 8.192 nos demais casos, até 768 de saída e desliga a etapa extra de reflexão do Qwen3 para favorecer conversa. Em conversas curtas, a HULI reduz o histórico e as referências enviadas ao modelo local. O navegador mostra os blocos de texto enquanto chegam. Somente a resposta concluída entra no histórico. O limite padrão de 90 segundos vale para a espera por dados, incluindo o início da geração. A HULI também verifica um limite de cinco minutos a cada linha recebida. Uma resposta interrompida fica fora do histórico. Aumente `HULI_OLLAMA_TIMEOUT` até 300 se necessário. Modelos médios locais geralmente têm menor capacidade que grandes modelos de nuvem, especialmente em raciocínio longo e código amplo.
 
 Para trocar, execute `ollama pull qwen3:14b`, altere apenas `HULI_OLLAMA_MODEL=qwen3:14b` e reinicie a HULI. Observe a alocação com `ollama ps`. Em textos grandes, divida o conteúdo em trechos, pois o servidor aceita 16.000 caracteres, mas a janela do modelo é contada em tokens e inclui memória e instruções.
 
@@ -346,7 +409,7 @@ Use os IDs que a sua HULI devolver. Tarefas, notas e lembretes compartilham uma 
 
 **Entrega dos avisos.** Crie um lembrete para dois minutos à frente. Deixe o painel em primeiro plano ou o terminal aberto. Ambos consultam o servidor a cada 15 segundos e mostram avisos vencidos até a dispensa. O navegador tenta ler novos avisos quando a voz está ligada. O terminal emite também um sinal. Sem cliente ativo, o lembrete aguarda a próxima consulta. O sistema operacional pode suspender a aba com a tela bloqueada. Notificação push é uma evolução.
 
-**O que fica no banco.** Um arquivo SQLite atende os aparelhos autenticados do mesmo proprietário. A migração guarda conversas antigas em Geral. A busca textual percorre todo o banco com FTS5, quando disponível, ou por varredura. A entrada do modelo recebe até 12 pares recentes, limitados a 7.200 caracteres somados, até três trechos anteriores do assunto e uma seleção de fatos, preferências, itens e projetos. O espaço diminui em pedidos extensos. Uma memória fixada ganha prioridade dentro desses limites. O modelo recebe referências como dados. A busca é por palavras e depende dos termos do pedido. Conversas locais anteriores que mencionem uma informação corrigida podem ser editadas ou apagadas individualmente. A limpeza de memórias cobre fatos, preferências, projetos e histórico, preservando listas, finanças, agenda, recorrências, consumo de API e backups existentes.
+**O que fica no banco.** Um arquivo SQLite atende os aparelhos autenticados do mesmo proprietário. A migração guarda conversas antigas em Geral. A busca textual percorre todo o banco com FTS5, quando disponível, ou por varredura. Para conversa curta, o contexto adicional usa até 1.500 caracteres, com até 720 para as trocas recentes e o restante para referências. Os dados continuam completos no SQLite. Na janela ampla, a entrada do modelo recebe até 12 pares recentes, limitados a 7.200 caracteres somados, até três trechos anteriores do assunto e uma seleção de fatos, preferências, itens e projetos. O espaço diminui em pedidos extensos. Uma memória fixada ganha prioridade dentro desses limites. O modelo recebe referências como dados. A busca é por palavras e depende dos termos do pedido. Conversas locais anteriores que mencionem uma informação corrigida podem ser editadas ou apagadas individualmente. A limpeza de memórias cobre fatos, preferências, projetos e histórico, preservando listas, finanças, agenda, recorrências, consumo de API e backups existentes.
 
 ### Mãos fase 1: arquivos e comandos com aprovação
 
@@ -366,7 +429,7 @@ A regra é a mesma dos créditos: **ler é livre; escrever, apagar e rodar coman
 | `Rode os testes` | Pede aprovação e roda `python -m pytest -q` na área de trabalho |
 | `Rode o comando git status` | Pede aprovação; do git, só leitura: `status`, `diff`, `log`, `branch` |
 
-Com o Ollama, você também pode pedir em conversa normal — "leia o relatório e grave um resumo" — e o modelo local chama as ferramentas sozinho: a leitura volta para ele continuar, e a escrita vira o mesmo pedido de aprovação na tela.
+Em pedidos como “leia os dados e grave um resumo”, o Ollama local pode consultar o arquivo e propor a escrita. Depois da decisão, a própria ferramenta apresenta o resultado conferido.
 
 **Limites das mãos.** A leitura e a escrita da HULI validam caminhos dentro da pasta de trabalho. Os comandos passam por uma lista e pedem aprovação. O processo tem um ambiente reduzido e limite de 60 segundos. O pytest executa código Python com as permissões do processo e pode acessar arquivos e rede. Aprove testes apenas de projetos que conhece. Uma leitura direta fica fora do histórico. Uma resposta gerada pelo modelo local pode incluir trechos lidos e ficar no histórico. Use o modo Privado para evitar esse registro.
 
@@ -514,10 +577,13 @@ Referências — [Web Speech API](https://developer.mozilla.org/en-US/docs/Web/A
 
 ## 6. API em uma página
 
-O HTML e seus arquivos estáticos são públicos. Todas as rotas de `/api/`, inclusive saúde, exigem `Authorization: Bearer TOKEN`. JSON usa `Content-Type: application/json`. Os clientes devem enviar o tamanho do corpo. O servidor aceita até 128.000 bytes no JSON e 6.000.000 bytes no áudio, convertido até 45 segundos. Arquivos temporários são removidos ao concluir o processamento.
+O HTML e seus arquivos estáticos são públicos. Todas as rotas de `/api/`, inclusive saúde, exigem autenticação. No terminal ou em integrações use `Authorization: Bearer TOKEN`. No navegador, o login usa esse cabeçalho e as consultas seguintes usam o cookie de sessão e a prova no cabeçalho `X-Huli-Session`. JSON usa `Content-Type: application/json`. Os clientes devem enviar o tamanho do corpo. O servidor aceita até 128.000 bytes no JSON e 6.000.000 bytes no áudio, convertido até 45 segundos. Arquivos temporários são removidos ao concluir o processamento.
 
 | Método e rota | Corpo ou parâmetro | Retorno |
 | --- | --- | --- |
+| POST /api/session | `{}` com a credencial permanente | Cookie e prova temporária para a aba |
+| DELETE /api/session | Sessão ativa | Revoga a sessão e remove o cookie |
+| POST /api/chat/cancel | `request_id` da geração em andamento | `cancelled` informa se a solicitação foi interrompida |
 | GET /api/actions | — | Catálogo dos exemplos que o botão Ações usa |
 | GET /api/topics | — | Assuntos com histórico e quantidade de trocas |
 | POST /api/history | `{"topic":"Obra"}` | Até 20 trocas recentes para exibição, limitadas a 64 mil caracteres. Use nome vazio para Geral. |
@@ -527,8 +593,8 @@ O HTML e seus arquivos estáticos são públicos. Todas as rotas de `/api/`, inc
 | PUT /api/monitors | `label`, `url`, `minutes` e `expected` opcional | Configura MEDYNX ou OSSisten |
 | POST /api/transcribe | WAV PCM mono 16 kHz | Só transcreve. Durante a leitura, o cliente usa `?interrupt=true` para favorecer comandos curtos de interrupção. |
 | GET /api/health | — | Processo, acesso ao banco, perfil e capacidade de voz. A disponibilidade do Ollama é verificada ao conversar. |
-| POST /api/chat?stream=true | Mesmo corpo do chat | NDJSON com uma linha por evento. `delta` traz texto provisório, `waiting` indica espera e `result` traz a resposta final completa. Trate `error` ou desconexão como interrupção e confira o estado antes de repetir uma ação. |
-| POST /api/chat | `{"text":"oi","scope":"local","topic":"Obra","audio":false}` | `text`, `source` e, quando solicitado, `audio_wav` em base64 ou `audio_warning`. Pode haver `proposal` (créditos) ou `hand_proposal` (mãos). |
+| POST /api/chat?stream=true | Mesmo corpo do chat e `request_id` opcional de 32 dígitos hexadecimais minúsculos aleatórios para cancelar | NDJSON com uma linha por evento. `delta` traz texto provisório, `waiting` indica espera e `result` traz a resposta final completa. Trate `error` ou desconexão como interrupção e confira o estado antes de repetir uma ação. |
+| POST /api/chat | `{"text":"oi","scope":"local","topic":"Obra","audio":false}` | `text`, `source` e, quando solicitado, `audio_wav` em base64 ou `audio_warning`. Pode haver `proposal` (créditos) ou `hand_proposal` (mãos ou registro local). |
 | POST /api/audio | Corpo binário WAV, WebM, MP4, Ogg, FLAC ou MP3 com MIME de áudio. Opções `?scope=local&reply_audio=true&topic=Obra` | Transcrição em `transcript`, texto, origem e WAV quando disponível. Aceita só local ou private. |
 | POST /api/speech | `{"text":"Olá","profile":""}` até 2.000 caracteres | Binário audio/wav do sintetizador instalado |
 | POST /api/decision | `ticket` da proposta e `action` igual a `cancel`, `local` ou `public_work_confirmed` | Decisão única, restrita ao texto revisado |
@@ -539,6 +605,8 @@ O HTML e seus arquivos estáticos são públicos. Todas as rotas de `/api/`, inc
 | DELETE /api/memories?confirm=APAGAR | Confirmação obrigatória | Quantidade de registros excluídos |
 | GET /api/reminders/due | — | Até 30 avisos vencidos e pendentes |
 | GET /api/usage | — | Totais, reservas e limite do mês |
+
+Se vier `hand_proposal`, mostre a prévia integral e peça a decisão do usuário. Só então chame `/api/hands/decision`. As rotas autenticadas de edição direta do painel recebem a decisão explícita do cliente. Ao criar outro cliente, exiba o registro e peça autorização antes de chamar essas rotas.
 
 No PowerShell, com o servidor aberto e na pasta do projeto, faça um teste direto. O token fica em uma variável da sessão.
 
@@ -748,7 +816,7 @@ Referências — [SQLite em Python](https://docs.python.org/3/library/sqlite3.ht
 
 ## 9. Celular e notebook em casa e na rua
 
-Recomendação para a HULI 6.4.0 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
+Recomendação para a HULI 6.4.1 — **Tailscale Serve com HTTPS privado**. O servidor escuta em 127.0.0.1. A rede privada termina o HTTPS e encaminha a solicitação para a porta local. Não abra portas 8000 ou 11434 no roteador. Mantenha o Ollama restrito ao computador que roda a HULI.
 
 1. Instale o [Tailscale no Ubuntu](https://tailscale.com/docs/install/linux) e abra a URL de autenticação exibida por `tailscale up`. No celular e no notebook, instale o aplicativo e entre na mesma rede privada.
 2. No painel do Tailscale, habilite DNS da rede e certificados HTTPS se solicitado. Restrinja o acesso à máquina e à porta HTTPS aos seus dispositivos ou à sua identidade.

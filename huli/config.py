@@ -18,7 +18,7 @@ class Config:
     tz: str = "America/Sao_Paulo"
     name: str = "HULI"
     tone: str = "Natural, cordial e direto."
-    user: str = "Rony"
+    user: str = "Usuário"
     engine: str = "ollama"
     model: str = "qwen3:8b"
     ollama_port: int = 11434

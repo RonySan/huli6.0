@@ -58,7 +58,11 @@ def test_combined_turn_survives_outage_and_restart(cfg, monkeypatch):
 
 def test_save_both_names_and_answer_question_over_http(request_api):
     text = "Grave que minha esposa se chama Ana e minha sogra se chama Lia. Que prato levo para a festa?"
-    answer = request_api("POST", "/api/chat", json={"text": text}).json()
+    proposal = request_api("POST", "/api/chat", json={"text": text}).json()["hand_proposal"]
+    assert "Ana" in proposal["preview"] and "Lia" in proposal["preview"]
+    answer = request_api(
+        "POST", "/api/hands/decision", json={"ticket": proposal["ticket"], "action": "approve"}
+    ).json()
     assert all(word in answer["text"] for word in ["Ana", "Lia", "farofa"])
     facts = request_api("POST", "/api/memories/search", json={"kind": "fato"}).json()
     assert {row["text"] for row in facts} == {"Minha esposa: Ana", "Minha sogra: Lia"}

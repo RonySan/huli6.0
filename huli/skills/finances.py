@@ -3,6 +3,7 @@
 import re
 from decimal import Decimal
 
+from .. import changes
 from ..recall import plain
 from .ledger import allowance, money, query, totals
 
@@ -55,13 +56,25 @@ def run(text, memory, now):
         if not amount or not description:
             return "Use um valor positivo e uma descrição."
         expense = m[1].lower() in ("gastei", "despesa")
+        label = "Despesa" if expense else "Entrada"
+        changes.authorize(
+            f"Registrar no caixa de {now:%m/%Y} · {label} · {money(amount)}\n{description}"
+        )
         with memory.connect() as db:
             ident = db.execute(
                 """INSERT INTO ledger(month,cents,description,created) VALUES(?,?,?,?)""",
                 (month, -amount if expense else amount, description, now.isoformat()),
             ).lastrowid
+            changes.verify(
+                db,
+                "ledger",
+                ident,
+                month=month,
+                cents=-amount if expense else amount,
+                description=description,
+                cancelled=0,
+            )
             warning = allowance(db, month, totals(db, month)[1]) if expense else ""
-        label = "Despesa" if expense else "Entrada"
         return (
             f"{label} registrada · lançamento {ident} · {money(amount)} · {description}" + warning
         )
@@ -74,9 +87,12 @@ def run(text, memory, now):
         if not amount:
             return "Escolha um orçamento positivo."
         with memory.connect() as db:
+            changes.authorize(f"Definir orçamento de {now:%m/%Y} em {money(amount)}")
             db.execute(
                 "INSERT OR REPLACE INTO limits_monthly(month,cents) VALUES(?,?)", (month, amount)
             )
+            row = db.execute("SELECT cents FROM limits_monthly WHERE month=?", (month,)).fetchone()
+            changes.require(row and row[0] == amount)
             return f"Limite para {now:%m/%Y} atualizado." + allowance(
                 db, month, totals(db, month)[1]
             )
@@ -90,11 +106,15 @@ def run(text, memory, now):
         ident = int(m[2])
         with memory.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT cents,cancelled FROM ledger WHERE id=?", (ident,)).fetchone()
+            row = db.execute("SELECT * FROM ledger WHERE id=?", (ident,)).fetchone()
             if not row or row["cancelled"]:
                 return "Lançamento inexistente ou já estornado."
             if m[1] != "lancamento" and (m[1] in {"despesa", "gasto"}) != (row["cents"] < 0):
                 return "Esse número é de outro tipo de lançamento. Confira o extrato."
+            changes.authorize(
+                f"Estornar lançamento {ident} · {row['month']} · {money(row['cents'])}\n{row['description']}"
+            )
             db.execute("UPDATE ledger SET cancelled=1 WHERE id=?", (ident,))
+            changes.verify(db, "ledger", ident, **(dict(row) | {"cancelled": 1}))
         return f"Lançamento {ident} estornado. O registro saiu dos totais e fica no histórico."
     return query(text, memory, now)

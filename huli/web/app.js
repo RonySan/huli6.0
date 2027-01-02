@@ -3,11 +3,25 @@ import {central} from "./central.js";
 import {Voice} from "./voice.js";
 
 const $ = id => document.getElementById(id);
-const status = text => $("status").textContent = text;
+let sessionNotice = "";
+const status = text => $("status").textContent = [text, sessionNotice].filter(Boolean).join(" ");
 let token = "", info, voice, busy = false, listening = false, before = null;
 let knownAlerts = new Set();
 let handOpen = false, continuous, loadCentral;
 let topic = "", memoryRequest = 0;
+let proof = "", activeReply = null;
+const sessionKey = "huli.session";
+
+function keepProof(value) {
+  proof = value;
+  try {
+    if (proof) sessionStorage.setItem(sessionKey, proof);
+    else sessionStorage.removeItem(sessionKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 for (const wave of document.querySelectorAll(".wave")) {
   for (let i = 0; i < 9; i++) wave.append(document.createElement("i"));
@@ -19,26 +33,35 @@ function element(tag, text) {
   return node;
 }
 
-async function api(path, body = null, method = body ? "POST" : "GET", binary = false, onDelta = null) {
-  const headers = {Authorization: "Bearer " + token};
+async function api(path, body = null, method = body ? "POST" : "GET", binary = false, onDelta = null, signal = undefined) {
+  const headers = token ? {Authorization: "Bearer " + token} : {"X-Huli-Session": proof};
   if (body && !(body instanceof Blob)) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(body);
   }
   let response;
   try {
-    response = await fetch("/api/" + path, {method, headers, body, redirect: "error"});
-  } catch {
+    response = await fetch("/api/" + path, {method, headers, body, redirect: "error", signal});
+  } catch (error) {
+    if (signal?.aborted) throw error;
     throw Error("Sem conexão com a HULI. Confira o servidor ou a VPN.");
   }
   if (!response.ok) {
+    if (response.status === 401 && proof) {
+      keepProof("");
+      if (info) location.reload();
+      throw Error("Sessão encerrada. Entre novamente.");
+    }
     const reason = await response.json().catch(() => ({}));
     throw Error(reason.detail || "Falha no servidor. Confira a operação antes de repetir.");
   }
   if (onDelta && response.headers.get("content-type")?.includes("application/x-ndjson")) {
     return streamResult(response, onDelta);
   }
-  return binary ? response.blob() : response.json();
+  if (binary) return response.blob();
+  const result = await response.json();
+  if (path === "chat" && result.hand_proposal) return handReview(result.hand_proposal);
+  return result;
 }
 
 async function streamResult(response, onDelta) {
@@ -55,6 +78,7 @@ async function streamResult(response, onDelta) {
         if (!line.trim()) continue;
         const event = JSON.parse(line);
         if (event.error) throw Error(event.error);
+        if (event.waiting && activeReply) $("cancelReply").hidden = false;
         if (event.delta) onDelta(event.delta);
         if (event.result) return event.result;
       }
@@ -74,33 +98,68 @@ async function liveChat(body) {
   const output = $("stream");
   const draft = element("div", "");
   draft.className = "draft";
-  let seconds = 0;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,"0")).join("");
+  const controller = new AbortController();
+  activeReply = {id, controller};
+  $("cancelReply").disabled = false;
+  const start = performance.now();
+  status("HULI está pensando…");
   const timer = setInterval(() => {
-    seconds += 5;
-    if (!draft.isConnected) status("Aguardando resposta da HULI · " + seconds + " s");
-  }, 5000);
+    const seconds = Math.floor((performance.now() - start) / 1000);
+    if (!draft.isConnected && !$("cancelReply").disabled) status("HULI está pensando… " + seconds + " s");
+  }, 1000);
   try {
-    return await api("chat?stream=true", body, "POST", false, part => {
+    return await api("chat?stream=true", {...body, request_id:id}, "POST", false, part => {
+      const atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 60;
       if (!draft.isConnected) {
         status("HULI está respondendo…");
         output.append(draft);
       }
-      const atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 60;
       draft.append(document.createTextNode(part));
       if (atBottom) output.scrollTop = output.scrollHeight;
-    });
+    }, controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted) throw Error("Resposta cancelada.");
+    throw error;
   } finally {
+    activeReply = null;
+    $("cancelReply").hidden = true;
     clearInterval(timer);
     draft.remove();
   }
 }
 
+$("cancelReply").onclick = async () => {
+  const reply = activeReply;
+  if (!reply) return;
+  $("cancelReply").disabled = true;
+  status("Cancelando…");
+  try {
+    const result = await api("chat/cancel", {request_id:reply.id});
+    if (result.cancelled) reply.controller.abort();
+  } catch {
+    // Desconectar a leitura também fecha a conexão do servidor com o Ollama.
+    reply.controller.abort();
+  }
+};
+
 $("access").onsubmit = async event => {
   event.preventDefault();
   token = $("token").value.trim();
+  $("token").value = "";
+  await enter();
+};
+
+async function enter() {
+  $("access").querySelector("button").disabled = true;
   try {
+    let renewable = true;
+    if (token && window.isSecureContext) {
+      const session = await api("session", {});
+      token = "";
+      renewable = keepProof(session.proof);
+    }
     info = await api("health");
-    $("token").value = "";
     $("login").hidden = true;
     $("workspace").hidden = false;
     $("brand").textContent = info.name + " " + info.version;
@@ -132,18 +191,33 @@ $("access").onsubmit = async event => {
       $("scope").disabled = on;
     });
     loadCentral = central(info, api, status, send);
+    if (token || !renewable) {
+      sessionNotice = "Neste navegador, recarregar a página pede o token novamente.";
+      status("");
+    }
     poll();
     setInterval(poll, 15000);
   } catch (error) {
     token = "";
+    keepProof("");
     $("loginError").textContent = error.message;
+  } finally {
+    $("access").querySelector("button").disabled = false;
   }
-};
-$("logout").onclick = () => {
-  token = "";
+}
+try { proof = sessionStorage.getItem(sessionKey) || ""; } catch {}
+if (proof) enter();
+$("logout").onclick = async () => {
   continuous?.stop();
   voice.stop();
-  location.reload();
+  activeReply?.controller.abort();
+  try {
+    if (proof) await api("session", null, "DELETE");
+  } finally {
+    token = "";
+    keepProof("");
+    location.reload();
+  }
 };
 $("read").onchange = () => voice.stop();
 $("stopVoice").onclick = () => voice.stop();
@@ -294,7 +368,7 @@ $("continuous").onclick = () => {
     status("Instale a escuta no servidor conforme o README e reinicie a HULI.");
     return;
   }
-  if (!confirm("Enquanto a escuta estiver ativa, trechos de fala irão ao seu servidor privado para reconhecer o nome. Após o chamado, a conversa fica aberta por 30 segundos. Ativar?")) return;
+  if (!confirm("Enquanto a escuta estiver ativa, trechos de fala irão ao seu servidor privado para reconhecer o nome. Após o chamado, a conversa fica aberta por 60 segundos. Ativar?")) return;
   voice.stop();
   continuous.start();
 };
@@ -328,7 +402,8 @@ async function poll() {
       const button = element("button", "Dispensar");
       button.onclick = async () => {
         try {
-          await api("chat", {text: "dispensar " + label.toLowerCase() + " " + row.id});
+          const result = await api("chat", {text: "dispensar " + label.toLowerCase() + " " + row.id});
+          status(result.text);
           poll();
         } catch (error) { status(error.message); }
       };
@@ -355,7 +430,7 @@ async function memories(append = false) {
   for (const row of rows) {
     const entry = document.createElement("div");
     entry.className = "entry";
-    const group = row.kind === "conversa" ? " · " + (row.topic || "Geral") : "";
+    const group = row.kind === "conversa" || row.topic ? " · " + (row.topic || "Geral") : "";
     entry.append(element("small", "#" + row.id + " · " + row.kind + group + " · " +
       new Date(row.created).toLocaleString("pt-BR")));
     entry.append(element("p", row.text));
@@ -370,7 +445,7 @@ async function memories(append = false) {
     };
     const del = element("button", "Apagar");
     del.onclick = async () => {
-      if (!confirm("Apagar esta memória do servidor?")) return;
+      if (!confirm("Apagar a memória " + row.id + " do servidor?\n" + row.text)) return;
       try {
         await api("memories/" + row.id, null, "DELETE");
         entry.remove();
@@ -380,6 +455,7 @@ async function memories(append = false) {
     const pin = element("button", row.pinned ? "Desafixar" : "Fixar");
     pin.setAttribute("aria-pressed", String(Boolean(row.pinned)));
     pin.onclick = async () => {
+      if (!confirm(pin.textContent + " a memória " + row.id + "?\n" + row.text)) return;
       try {
         await api("memories/" + row.id + "/pin", {enabled: !row.pinned}, "PUT");
         await memories();

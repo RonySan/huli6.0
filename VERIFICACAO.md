@@ -1,6 +1,115 @@
-# Autoverificação da HULI 6.4.0
+# Autoverificação da HULI 6.4.1
 
-Esta matriz liga os requisitos ao código entregue. Os testes foram executados em Linux com Python 3.12. O objetivo é distinguir o comportamento observado das partes que ainda dependem dos seus aparelhos e das suas contas.
+02/01/2027 · Base [6.4.0 no GitHub](https://github.com/RonySan/huli6.0/commit/3faa8ac34908f7cd583dc66c783f17b35abedc3d). O [README](README.md) contém a árvore completa, os comandos de teste e a instalação. O [roteiro](ROTEIRO.md) mostra onde acompanhar cada etapa do atendimento.
+
+## 1. Implementado e testado neste ambiente
+
+Linux, Python 3.12.16, bancos isolados com dados fictícios. A suíte passou de **216 para 289 testes**. Todos passaram com `python -m pytest -q -W error`. Os 73 casos adicionais estão em `tests/test_641.py` e `tests/test_641_http.py`. Os testes anteriores de escrita por HTTP passaram a verificar também a prévia e a decisão. A análise com Ruff (E4, E7, E9 e F) e a verificação de sintaxe do JavaScript passaram.
+
+| Correção | Evidência |
+| --- | --- |
+| 1. Confirmar só o estado conferido | No Chrome de teste, criei a tarefa, alterei o prazo, cancelei o lembrete, marquei a compra e reli as listas. Recusei uma inclusão e conferi a ausência. Na suíte, 11 falhas induzidas por gatilhos SQLite ignoraram ou modificaram gravações em tarefas, lembretes, compras, notas, agenda, caixa e memória. A HULI devolveu erro de verificação e a tabela voltou ao estado original. Também testei prévia vencida por mudança do alvo, decisão repetida, substituição de arquivo sem efeito, processo do Windows simulado e recibos inventados pelo modelo em vários blocos. |
+| 2. Português local | O lembrete 24 e a compra 26 foram criados em banco temporário. A suíte conferiu o tipo, a recusa, os pendentes e a repetição. Testei foco por assunto, sexta, sábado no próprio sábado, amanhã, DD/MM, virada de ano, 29/02, data inválida e ID ausente. As combinações de hora e data e as pesquisas de notas passaram com falha imediata do teste se houvesse acesso ao modelo ou à rede. |
+| 3. Conversa | No Chrome com o Ollama local, vi blocos de texto e interrompi duas gerações. Na rodada final a tela liberou o envio em 0,31 s durante a espera e em 0,17 s durante a escrita. Uma pergunta de relógio funcionou logo depois e o histórico ficou sem as respostas interrompidas. Servidores HTTP de teste comprovaram o fechamento da conexão antes do primeiro bloco e no meio da geração. A suíte simulou indisponibilidade e verificou a orientação em português. |
+| 4. Internet | O teste de leitura de respostas públicas capturadas para “Ollama” encontrou na lista da Wikipédia “Ollama”, “Open WebUI”, “Ollans”, “Inteligência artificial” e “Llama.cpp”. O filtro apresentou somente [Ollama](https://pt.wikipedia.org/wiki/Ollama). A suíte cobriu também Java/JavaScript, Lua/Luar, múltiplos títulos, fonte com endereço, ausência de resultado, instrução em trecho externo e bloqueio em Privado. A consulta direta da aplicação caiu na resposta sem resultado confiável porque a resolução de nomes externos falhou neste ambiente. |
+| 5. Fatos | Conferi “Guarde que”, “Lembre que” e “Me lembre que”, o campo de tipo e o assunto. A busca funcionou por palavra da frase e pelo nome do assunto. Após fixar e apagar, conferi a ausência nas duas consultas, no histórico e na tabela. |
+| 6. Sessão | Fiz login, recarreguei a aba e continuei a usar os comandos. Verifiquei a ausência do token permanente na URL, conteúdo da página, armazenamento do navegador, histórico de navegação e logs. Vi o cabeçalho Bearer apenas no login. Depois de sair, o F5 manteve a tela de entrada. A suíte recusou cookie isolado, acesso de outra origem, sessão revogada e sessão expirada. Testei o atributo Secure em HTTPS e no cenário com término TLS em proxy local. |
+
+### Medição de conversa com contexto
+
+Chrome sem interface gráfica e Ollama local com `qwen3:8b` em CPU. Em cada versão, iniciei uma instância nova e preparei o mesmo assunto “Passeio” com 12 trocas fictícias repetidas. O cronômetro começou no envio e marcou a primeira parte de texto visível e o fim do turno. Cada par de tempos é uma observação, sem média estatística.
+
+| Pedido | 6.4.0 até texto / total | 6.4.1 até texto / total |
+| --- | --- | --- |
+| Que lanche simples vale levar nesse passeio? Responda em uma frase. | 41,43 s / 47,10 s | 32,26 s / 38,40 s |
+| E se chover? Me dê um plano alternativo em duas frases. | 17,16 s / 25,71 s | 7,69 s / 17,59 s |
+
+O processamento da primeira entrada consumiu 22,58 s para 394 tokens na base e 13,52 s para 278 tokens na nova versão. Esse trabalho ocorre antes da chegada do primeiro bloco. A carga inicial do modelo também influencia a espera. A janela curta limita a 1.500 caracteres o histórico mais as referências, priorizando o assunto selecionado. As conversas completas continuam no banco. Os limites de inatividade e duração estão na seção 2 do README.
+
+### Instalação e compatibilidade
+
+Executei o atualizador Python dos arquivos extraídos sobre uma cópia descartável da 6.4.0 com banco preenchido, perfil e token fictícios. O ensaio em Linux simulou o caminho do executável do Windows. A suíte passou na cópia nova, e a configuração e a personalidade foram preservadas byte a byte. Conferi o backup anterior, a restauração de uma cópia SQLite e a consulta de dados antigos, inclusive o valor correto de uma despesa cujo histórico continha uma resposta incorreta.
+
+A página foi exercitada nas larguras de 1.280, 390 e 360 pixels. O botão temporário de cancelamento usa a área de voz existente. Os testes de monitoramento continuam cobrindo o caso de conteúdo inconclusivo. O resumo inicial das 07:00, a internet e o monitor padrão permanecem ativos em configuração nova.
+
+## 2. Validação no PC de destino
+
+| Correção | Conferência do Muse |
+| --- | --- |
+| 1 | Use IDs de ensaio na instalação real. Releia a lista depois da decisão, teste um ID inexistente e confira a janela do programa no Windows. |
+| 2 | Dite e digite os exemplos do README com o fuso do computador. Confira o vencimento no calendário e o isolamento da busca nas notas. |
+| 3 | Cronometre a conversa com o histórico e o modelo do notebook. Cancele antes e depois do primeiro texto. Teste o Ollama fechado, a voz e a retomada. |
+| 4 | Repita a consulta pela rede doméstica e confira os títulos e endereços que os provedores oferecerem nesse momento. Repita em Privado. |
+| 5 | Selecione um assunto com o seu histórico, guarde um fato fictício, consulte, fixe, apague e consulte outra vez. |
+| 6 | No seu perfil do Chrome, use F5 após o login e depois de sair. Teste também o HTTPS da rede privada se estiver configurado. |
+
+## 3. Limites desta entrega
+
+- As seis correções têm implementação e testes. A instalação física via BAT, o desempenho no notebook e a resposta ao vivo dos buscadores pela conexão doméstica dependem da etapa 2.
+- As frases operacionais reconhecidas passam pelas ferramentas. Para linguagem livre há detecção de ordens e de confirmações indevidas em português. Expressões inéditas podem escapar desses padrões. A confirmação de uma operação deve vir da ferramenta.
+- As rotas de conversa e áudio usam `Assistant.request`. O método Python interno `ask` e as operações de banco são executores de confiança para a aplicação e testes. Clientes externos devem usar a API. O painel envia decisões explícitas de edição, remoção e fixação para as rotas autenticadas de memória. O histórico automático do modo Local e as rotinas já autorizadas continuam funcionando.
+- A atualização não limpa os três itens de teste do banco pessoal. Confira os IDs e os conteúdos na prévia antes de decidir. A rota de saúde do MEDYNX ficou fora do escopo. O monitor mantém o estado inconclusivo quando faltam evidências.
+
+## Resumo por arquivo
+
+| Arquivo | Mudança |
+| --- | --- |
+| [`README.md`](README.md) | Árvore dos 100 arquivos, instalação, seis roteiros manuais, API e limites. |
+| [`ROTEIRO.md`](ROTEIRO.md) | Caminho da prévia à transação e exercícios de falha e cancelamento. |
+| [`VERIFICACAO.md`](VERIFICACAO.md) | Resultados desta versão, medições, dependências do PC e este mapa. |
+| [`.env.example`](.env.example) | Identificação da versão no exemplo de configuração. |
+| [`ATUALIZAR_HULI.bat`](ATUALIZAR_HULI.bat) | Versão exibida pelo atualizador. |
+| [`INICIAR_HULI.bat`](INICIAR_HULI.bat) | Versão exibida ao iniciar no Windows. |
+| [`atualizar_windows.py`](atualizar_windows.py) | Identificação da cópia instalada na conclusão. |
+| [`iniciar_huli.py`](iniciar_huli.py) | Versão informada na inicialização. |
+| [`personalidade.json`](personalidade.json) | Tratamento genérico para a primeira instalação. |
+| [`huli/__init__.py`](huli/__init__.py) | Identificação do pacote. |
+| [`huli/config.py`](huli/config.py) | Nome de usuário padrão genérico quando faltar configuração. |
+| [`huli/api.py`](huli/api.py) | Versão, sessão, entrada revisada de texto e áudio, avisos de espera e cancelamento por ID. |
+| [`huli/sessions.py`](huli/sessions.py) | Sessão temporária em duas partes, expiração, limite de sessões e revogação. |
+| [`huli/assistant.py`](huli/assistant.py) | Revisão e revalidação dos pedidos, prioridades locais, recibos das ferramentas e histórico após geração completa. |
+| [`huli/changes.py`](huli/changes.py) | Controle de prévia por requisição, comparação de registros e verificação de remoção. |
+| [`huli/intent.py`](huli/intent.py) | Identificação de ordens incertas, exemplos de comandos e filtro de recibos gerados. |
+| [`huli/memory.py`](huli/memory.py) | Transações verificadas em itens, fatos, perfil, edição, fixação e exclusão. |
+| [`huli/dialogue.py`](huli/dialogue.py) | Consulta de fatos por texto e assunto, fixação por ID e prazo com tarefa em foco. |
+| [`huli/continuity.py`](huli/continuity.py) | Preservação do assunto e conferência de preferências, inclusive após responder “sim”. |
+| [`huli/relationships.py`](huli/relationships.py) | Assunto ativo nos fatos relativos ao perfil. |
+| [`huli/hands.py`](huli/hands.py) | Gravação por substituição, releitura, verificação de pasta e lixeira e proteção contra prévias desatualizadas. |
+| [`huli/desktop.py`](huli/desktop.py) | Conferência do processo iniciado e do destino das movimentações. |
+| [`huli/alerts.py`](huli/alerts.py) | Conferência da autorização de alertas e prévia para desligamento. |
+| [`huli/routines.py`](huli/routines.py) | Releitura de compromisso, avisos, horário do resumo e mudanças manuais de monitor. |
+| [`huli/connections.py`](huli/connections.py) | Definição curta, filtros de privacidade, falha da pesquisa e revisão da limpeza da caixa local. |
+| [`huli/internet.py`](huli/internet.py) | Termos inteiros no título, validação dos links, opções e retorno sem correspondência. |
+| [`huli/brain/context.py`](huli/brain/context.py) | Janela curta para histórico e referências do assunto. |
+| [`huli/brain/engines.py`](huli/brain/engines.py) | Tamanho de contexto variável, seleção de ferramentas e encerramento na proposta de escrita. |
+| [`huli/brain/router.py`](huli/brain/router.py) | Indicação dos recursos que continuam disponíveis e remoção da etapa que devolvia o recibo ao modelo. |
+| [`huli/brain/transport.py`](huli/brain/transport.py) | Interrupção da conexão local por geração, inclusive durante a espera dos cabeçalhos. |
+| [`huli/skills/clock.py`](huli/skills/clock.py) | Perguntas de hora e data juntas, nas duas ordens. |
+| [`huli/skills/finances.py`](huli/skills/finances.py) | Prévia e releitura de lançamento, orçamento e estorno. |
+| [`huli/skills/memories.py`](huli/skills/memories.py) | Comandos de fato, assunto e mensagem com o conteúdo registrado. |
+| [`huli/skills/notes.py`](huli/skills/notes.py) | Resultado de criação e exclusão com identificação da nota. |
+| [`huli/skills/organization.py`](huli/skills/organization.py) | Datas relativas, busca restrita a notas e conferência de lote, prazo, prioridade, edição e conversão. |
+| [`huli/skills/reminders.py`](huli/skills/reminders.py) | Cancelamento por número e confirmação da saída dos pendentes. |
+| [`huli/skills/router.py`](huli/skills/router.py) | Envio do assunto ativo à ferramenta de memória. |
+| [`huli/skills/schedule.py`](huli/skills/schedule.py) | Prévia do horário e conferência de adiamento e recorrência. |
+| [`huli/skills/shopping.py`](huli/skills/shopping.py) | Inclusão verificada e baixa por ID ou nome. |
+| [`huli/skills/tasks.py`](huli/skills/tasks.py) | Conteúdo na criação e identificação da tarefa concluída. |
+| [`huli/web/app.js`](huli/web/app.js) | Login temporário, retomada, saída, progresso, interrupção e decisões do painel. |
+| [`huli/web/index.html`](huli/web/index.html) | Botão temporário Cancelar resposta e campo de acesso sem preenchimento automático solicitado. |
+| [`huli/web/style.css`](huli/web/style.css) | Ajuste do botão de cancelamento na área de voz. |
+| [`tests/test_641.py`](tests/test_641.py) | Novos cenários de comandos, falha induzida, recibo, arquivo, programa, memória e busca. |
+| [`tests/test_641_http.py`](tests/test_641_http.py) | Novos cenários de sessão, áudio, contexto, indisponibilidade e interrupção HTTP. |
+| [`tests/test_633.py`](tests/test_633.py) | Amostra positiva da Wikipédia com o termo consultado no título. |
+| [`tests/test_64.py`](tests/test_64.py) | Aprovação do dado de perfil no fluxo progressivo. |
+| [`tests/test_api.py`](tests/test_api.py) | Decisão explícita e ausência de escrita antes da aprovação, inclusive com falha da síntese. |
+| [`tests/test_brain.py`](tests/test_brain.py) | Teste de privacidade usando o nome da configuração. |
+| [`tests/test_hands.py`](tests/test_hands.py) | O teste falha se o recibo de escrita voltar ao modelo para ser reescrito. |
+| [`tests/test_local_records.py`](tests/test_local_records.py) | Conferência da prévia de despesa e estorno pela API. |
+| [`tests/test_mixed_chat.py`](tests/test_mixed_chat.py) | Aprovação antes da atualização de perfil em conversa por HTTP. |
+
+## Histórico de verificações
+
+Os relatórios abaixo registram os ensaios das versões anteriores. Para o fluxo vigente, siga as seções da 6.4.1 acima.
 
 ## Testes da HULI 6.4.0
 

@@ -2,6 +2,7 @@
 
 import re
 
+from .. import changes
 from ..recall import plain
 
 NAME = "compras"
@@ -48,8 +49,20 @@ def run(text, memory, now):
             new = [v for key, v in products.items() if key not in current]
             if not new:
                 return "Esses produtos já estão na lista."
-            db.executemany("INSERT INTO items(kind,text) VALUES('compra',?)", [(v,) for v in new])
+            changes.authorize("Adicionar à lista de compras\n" + "\n".join(new))
+            for value in new:
+                ident = db.execute(
+                    "INSERT INTO items(kind,text) VALUES('compra',?)", (value,)
+                ).lastrowid
+                changes.verify(db, "items", ident, kind="compra", text=value, done=0)
         return "Incluí na lista de compras " + ", ".join(new) + "."
+    if m := re.fullmatch(
+        r"(?:marque|marcar) (?:o )?item (?:n[uú]mero |#)?(\d{1,15}) como comprado[.!]?", text, re.I
+    ):
+        row = memory.finish("compra", int(m[1]))
+        if not row:
+            return "Não encontrei esse item pendente na lista de compras. Não executei nada."
+        return f"Item {row['id']} · {row['text']} marcado como comprado. Saiu da lista de compras."
     if m := re.fullmatch(r"(?:comprei|marque como comprado) (.+)", text, re.IGNORECASE):
         key = plain(m[1].strip().rstrip(".!"))
         with memory.connect() as db:
@@ -59,7 +72,9 @@ def run(text, memory, now):
                 "SELECT id,text FROM items WHERE kind='compra' AND done=0 AND plain(text)=?", (key,)
             ).fetchone()
             if row:
+                changes.authorize(f"Marcar como comprado · item {row['id']}\n{row['text']}")
                 db.execute("UPDATE items SET done=1 WHERE id=?", (row["id"],))
+                changes.verify(db, "items", row["id"], text=row["text"], kind="compra", done=1)
                 return f"Marquei {row['text']} como comprado."
         if text.lower().startswith("marque"):
             return "Esse produto não está na lista de compras."

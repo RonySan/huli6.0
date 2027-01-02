@@ -24,11 +24,15 @@ def run(text, memory, now):
         if memory.finish("aviso", int(alert[1])):
             return "Aviso encerrado."
         return "Aviso não encontrado."
-    finish = re.fullmatch(r"(?:dispensar|cancelar) lembrete (\d{1,15})", text, re.IGNORECASE)
+    finish = re.fullmatch(
+        r"(?:dispensar|dispense|cancele|cancelar|apague|apagar) (?:o )?lembrete (?:n[uú]mero |#)?(\d{1,15})[.!]?",
+        text,
+        re.IGNORECASE,
+    )
     if finish:
         if memory.finish("lembrete", int(finish[1])):
-            return "Lembrete encerrado."
-        return "Não encontrei esse lembrete pendente."
+            return f"Lembrete encerrado. O lembrete {finish[1]} saiu da lista de pendentes."
+        return "Não encontrei esse lembrete pendente. Não executei nada."
     match = COMMAND.fullmatch(text)
     if not match:
         if re.match(r"^(?:me lembre|lembrete|lembre-me)\b", text, re.IGNORECASE):
@@ -47,5 +51,10 @@ def run(text, memory, now):
     if due <= now:
         return "Esse horário já passou. Escolha um horário futuro."
     stamp = due.astimezone(UTC).isoformat()
-    ident = memory.add_item("lembrete", message.strip(), stamp)
+    ident = memory.add_item(
+        "lembrete",
+        message.strip(),
+        stamp,
+        preview=f"Criar lembrete para {due:%d/%m/%Y às %H:%M}\n{message.strip()}",
+    )
     return f"Lembrete {ident} para {due:%d/%m/%Y às %H:%M}."

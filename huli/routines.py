@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import UTC, datetime, timedelta
 
-from . import internet, planning
+from . import changes, internet, planning
 from .alerts import Alerts
 from .hands import HandError
 from .skills.schedule import materialize
@@ -55,7 +55,10 @@ def save(db, key, value):
 
 
 def notice(db, text, due):
-    db.execute("INSERT INTO items(kind,text,due) VALUES ('aviso',?,?)", (text, stamp(due)))
+    ident = db.execute(
+        "INSERT INTO items(kind,text,due) VALUES ('aviso',?,?)", (text, stamp(due))
+    ).lastrowid
+    changes.verify(db, "items", ident, kind="aviso", text=text, due=stamp(due), done=0)
 
 
 def appointment(when, title, memory, now):
@@ -76,6 +79,10 @@ def appointment(when, title, memory, now):
         if previous:
             return f"O compromisso {previous['id']} já está na agenda local em {when:%d/%m/%Y às %H:%M}."
         overlaps = [label for _, _, label in planning.appointments(db, when, end)]
+        changes.authorize(
+            f"Agendar localmente em {when:%d/%m/%Y às %H:%M} por {minutes} min, com avisos do compromisso\n{title}"
+            + "".join("\nConflito com " + item for item in overlaps)
+        )
         ident = db.execute(
             "INSERT INTO items(kind,text,due,duration) VALUES ('agenda',?,?,?)",
             (title, stamp(when), minutes),
@@ -83,6 +90,9 @@ def appointment(when, title, memory, now):
         if when.date() > now.date():
             notice(db, f"Amanhã às {when:%H:%M} · {title}", max(now, when - timedelta(days=1)))
         notice(db, f"Agora · {title}", when)
+        changes.verify(
+            db, "items", ident, kind="agenda", due=stamp(when), text=title, done=0, duration=minutes
+        )
     result = f"Compromisso {ident} na agenda local em {when:%d/%m/%Y às %H:%M} por {minutes} min."
     if overlaps:
         result += "\nConflito de horário com " + "\n".join(overlaps[:5])
@@ -214,7 +224,11 @@ class Routines:
         if hour:
             self.check_hour(hour)
         with self.memory.connect() as db:
+            changes.authorize(
+                f"Programar resumo diário às {hour}" if hour else "Desligar o resumo diário"
+            )
             save(db, "morning", hour)
+            changes.require(setting(db, "morning", None) == hour)
         return f"Resumo diário às {hour}." if hour else "Resumo diário desligado."
 
     def watch(self, url, minutes):
@@ -222,19 +236,32 @@ class Routines:
         if not 5 <= minutes <= 1440:
             raise HandError("Escolha um intervalo entre 5 e 1440 minutos.")
         with self.memory.connect() as db:
+            changes.authorize(f"Monitorar a cada {minutes} minutos\n{url}")
             db.execute(
                 """INSERT INTO watches(url,minutes,label) VALUES(?,?,'site')
                        ON CONFLICT(url) DO UPDATE SET minutes=excluded.minutes,enabled=1,checked=NULL""",
                 (url, minutes),
             )
-            ident = db.execute("SELECT id FROM watches WHERE url=?", (url,)).fetchone()[0]
+            row = db.execute(
+                "SELECT id,minutes,enabled FROM watches WHERE url=?", (url,)
+            ).fetchone()
+            changes.require(row and row["minutes"] == minutes and row["enabled"])
+            ident = row["id"]
         return f"Monitor {ident} ativo a cada {minutes} min. Avisarei quando mudar."
 
     def cancel(self, ident):
         with self.memory.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT url FROM watches WHERE id=? AND enabled=1", (ident,)
+            ).fetchone()
+            if not row:
+                return "Monitor ativo não encontrado."
+            changes.authorize(f"Pausar monitor {ident}\n{row['url']}")
             found = db.execute(
                 "UPDATE watches SET enabled=0 WHERE id=? AND enabled=1", (ident,)
             ).rowcount
+            changes.verify(db, "watches", ident, enabled=0)
         return "Monitor desativado." if found else "Monitor ativo não encontrado."
 
     def overview(self):

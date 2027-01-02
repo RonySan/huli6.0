@@ -140,7 +140,7 @@ def main():
             check=True,
         )
     update(SOURCE, TARGET, backup)
-    print("HULI 6.4.0 atualizada. Cópia privada em", backup)
+    print("HULI 6.4.1 atualizada. Cópia privada em", backup)
     if not env.exists():
         subprocess.run([python, "preparar.py"], cwd=TARGET, check=True)
     try:

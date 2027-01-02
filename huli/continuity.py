@@ -6,7 +6,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from difflib import get_close_matches
 
-from . import dialogue
+from . import changes, dialogue
 from .recall import plain
 
 
@@ -133,6 +133,7 @@ class Preferences:
                     "guarde",
                     "salve",
                 }:
+                    changes.resolve("Guarde que " + previous[1])
                     return self.save(previous[1], memory, topic, now)
                 if key in {"nao", "nao guarde", "deixa pra la", "cancelar", "nao precisa"}:
                     return "Tudo bem, descartei a sugestão."
@@ -163,6 +164,7 @@ class Preferences:
 
     @staticmethod
     def save(value, memory, topic, now):
+        changes.authorize(f"Guardar preferência · {topic or 'Geral'}\n{value}")
         with memory.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
@@ -172,9 +174,11 @@ class Preferences:
                 row[0]
                 if row
                 else db.execute(
-                    "INSERT INTO memory(kind,text,created) VALUES('preferência',?,?)",
-                    (value, now.astimezone(UTC).isoformat()),
+                    "INSERT INTO memory(kind,text,created,topic) VALUES('preferência',?,?,?)",
+                    (value, now.astimezone(UTC).isoformat(), topic),
                 ).lastrowid
             )
+            saved = changes.verify(db, "memory", ident, kind="preferência")
+            changes.require(saved["text"].casefold() == value.casefold())
         dialogue.point_to(memory, topic, ident, now)
-        return f"Preferência registrada na memória {ident}."
+        return f"Preferência registrada na memória {ident} · {saved['text']}"

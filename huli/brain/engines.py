@@ -113,12 +113,6 @@ class Ollama:
 
         return self._guarded(probe)
 
-    def continue_after_tool(self, context, tool, result, hands):
-        """Depois da aprovação, o resultado volta ao modelo para ele concluir."""
-        messages = list(context["messages"])
-        messages.append({"role": "tool", "tool_name": tool, "content": result[:8000]})
-        return self._guarded(lambda: self._tool_loop(messages, hands, context["steps"]))
-
     def _guarded(self, work):
         if not self.slot.acquire(blocking=False):
             raise EngineError("O modelo local está ocupado. Tente de novo em instantes.")
@@ -155,6 +149,7 @@ class Ollama:
         )
 
     def _chat(self, messages, hands, limit=768, on_delta=None):
+        short = hands is None and sum(len(m["content"]) for m in messages) <= 3200
         payload = {
             "model": self.cfg.model,
             # O servidor recebe a conversa por partes. As ferramentas exigem JSON completo.
@@ -162,7 +157,7 @@ class Ollama:
             "think": False,
             "messages": messages,
             "options": {
-                "num_ctx": 8192,
+                "num_ctx": 4096 if short else 8192,
                 "num_predict": limit,
                 "temperature": 0.45,
                 "repeat_penalty": 1.08,
@@ -244,9 +239,9 @@ class Ollama:
         # Em conversa comum, tirar as ferramentas economiza contexto e evita
         # que uma pergunta sobre um assunto seja confundida com ordem de execução.
         if not re.search(
-            r"\b(?:arquivos?|pastas?|diret[oó]rios?|terminal|comandos?|testes?|"
-            r"c[oó]digo|salv(?:e|ar)|grav(?:e|ar)|leia|edite|execute|"
-            r"workspace|git|pytest)\b|\.\w{1,6}\b",
+            r"\b(?:leia|edite|execute|grave|salve|rode|workspace|pytest)\b|"
+            r"\b(?:arquivos?|pastas?|diret[oó]rios?|terminal|git)\b|"
+            r"\w\.\w{1,6}\b",
             text,
             re.IGNORECASE,
         ):
@@ -322,15 +317,13 @@ class Ollama:
                     messages.append({"role": "tool", "tool_name": name, "content": outcome[:8000]})
                 elif name in WRITE_TOOLS:
                     try:
-                        proposal = hands.propose(
-                            name, args, context={"messages": messages, "steps": steps}
-                        )
+                        proposal = hands.propose(name, args)
                     except HandError as error:
                         messages.append(
                             {"role": "tool", "tool_name": name, "content": f"Erro: {error}"}
                         )
                         continue
-                    # Espera a aprovação do dono; a conversa continua depois.
+                    # O recibo virá diretamente da ferramenta após a decisão do dono.
                     return None, proposal
                 else:
                     messages.append(

@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
-from . import recall
+from . import changes, recall
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS memory (
@@ -86,12 +86,15 @@ class Memory:
         finally:
             db.close()
 
-    def add(self, kind, text):
+    def add(self, kind, text, topic=""):
+        changes.authorize(f"Guardar {kind} · {topic or 'Geral'}\n{text}")
         with self.connect() as db:
-            return db.execute(
-                "INSERT INTO memory(kind,text,created) VALUES (?,?,?)",
-                (kind, text, datetime.now(UTC).isoformat()),
+            ident = db.execute(
+                "INSERT INTO memory(kind,text,created,topic) VALUES (?,?,?,?)",
+                (kind, text, datetime.now(UTC).isoformat(), topic),
             ).lastrowid
+            changes.verify(db, "memory", ident, kind=kind, text=text, topic=topic)
+        return ident
 
     def exchange(self, question, name, answer, topic=""):
         # A representação legível continua compatível com a tela de memórias.
@@ -108,29 +111,55 @@ class Memory:
             self, query, before=before, limit=limit, kind=kind, pinned=pinned, all_terms=True
         )
 
-    def pin(self, ident, enabled):
+    def _edit(self, ident, action, **values):
         with self.connect() as db:
-            return bool(
-                db.execute("UPDATE memory SET pinned=? WHERE id=?", (enabled, ident)).rowcount
+            db.execute("BEGIN IMMEDIATE")
+            old = db.execute("SELECT * FROM memory WHERE id=?", (ident,)).fetchone()
+            if not old:
+                return False
+            changes.authorize(
+                f"{action}\nMemória {ident} · {old['kind']} · {old['topic'] or 'Geral'}\n{old['text']}"
             )
+            if values:
+                fields = ", ".join(f"{key}=?" for key in values)
+                db.execute(f"UPDATE memory SET {fields} WHERE id=?", (*values.values(), ident))
+                changes.verify(db, "memory", ident, **(dict(old) | values))
+            else:
+                db.execute("DELETE FROM focus_memory WHERE record=?", (ident,))
+                db.execute("DELETE FROM memory WHERE id=?", (ident,))
+                changes.absent(db, "memory", ident)
+        return True
 
-    def set_profile(self, slot, text):
-        return self.set_profiles({slot: text})[slot]
+    def pin(self, ident, enabled):
+        return self._edit(ident, "Fixar" if enabled else "Desafixar", pinned=int(enabled))
 
-    def set_profiles(self, records):
+    def set_profile(self, slot, text, topic=""):
+        return self.set_profiles({slot: text}, topic)[slot]
+
+    def set_profiles(self, records, topic=""):
         """Salva os fatos da mesma mensagem numa única transação, com ID estável."""
         created = datetime.now(UTC).isoformat()
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            plan = [f"Atualizar perfil · {topic or 'Geral'}"]
+            for slot, text in records.items():
+                old = db.execute("SELECT text FROM memory WHERE slot=?", (slot,)).fetchone()
+                if old:
+                    plan.append("Anterior · " + old[0])
+                plan.append("Guardar · " + text)
+            changes.authorize("\n".join(plan))
             db.executemany(
-                """INSERT INTO memory(kind,text,created,slot) VALUES('fato',?,?,?)
-                ON CONFLICT(slot) DO UPDATE SET text=excluded.text,created=excluded.created
+                """INSERT INTO memory(kind,text,created,slot,topic) VALUES('fato',?,?,?,?)
+                ON CONFLICT(slot) DO UPDATE SET text=excluded.text,created=excluded.created,topic=excluded.topic
                 WHERE memory.text<>excluded.text""",
-                [(text, created, slot) for slot, text in records.items()],
+                [(text, created, slot, topic) for slot, text in records.items()],
             )
-            return {
-                slot: db.execute("SELECT id FROM memory WHERE slot=?", (slot,)).fetchone()[0]
-                for slot in records
-            }
+            saved = {}
+            for slot, text in records.items():
+                row = db.execute("SELECT id,kind,text FROM memory WHERE slot=?", (slot,)).fetchone()
+                changes.require(row and row["kind"] == "fato" and row["text"] == text)
+                saved[slot] = row["id"]
+        return saved
 
     def profile(self, slot):
         with self.connect() as db:
@@ -144,21 +173,28 @@ class Memory:
             return [dict(row) for row in rows]
 
     def correct(self, ident, text):
-        with self.connect() as db:
-            return bool(
-                db.execute(
-                    "UPDATE memory SET text=?,question=NULL,answer=NULL WHERE id=?", (text, ident)
-                ).rowcount
-            )
+        return self._edit(
+            ident,
+            f"Substituir o conteúdo por\n{text}\n\nRegistro atual",
+            text=text,
+            question=None,
+            answer=None,
+        )
 
     def delete(self, ident=None):
+        if ident is not None:
+            return int(self._edit(ident, "Apagar esta memória"))
         with self.connect() as db:
-            if ident is None:
-                db.execute("DELETE FROM focus_item")
-                db.execute("DELETE FROM focus_memory")
-                return db.execute("DELETE FROM memory").rowcount
-            db.execute("DELETE FROM focus_memory WHERE record=?", (ident,))
-            return db.execute("DELETE FROM memory WHERE id=?", (ident,)).rowcount
+            db.execute("BEGIN IMMEDIATE")
+            count = db.execute("SELECT count(*) FROM memory").fetchone()[0]
+            changes.authorize(
+                f"Apagar todas as {count} memórias, incluindo perfil, preferências, projetos e histórico de todos os assuntos."
+            )
+            db.execute("DELETE FROM focus_item")
+            db.execute("DELETE FROM focus_memory")
+            db.execute("DELETE FROM memory")
+            changes.require(not db.execute("SELECT 1 FROM memory LIMIT 1").fetchone())
+        return count
 
     def history(self, exchanges=12, topic="", budget=7000, display=False, *, compact=False):
         """Últimas trocas como mensagens de conversa, para o motor local.
@@ -195,6 +231,8 @@ class Memory:
             previous = (question, answer)
             # A troca mais recente recebe mais espaço para uma continuação ou revisão.
             cap = budget if display else min(4400 if not messages else 1600, budget)
+            if compact and not display:
+                cap = min(cap, 420 if not messages else 280)
             q = question[: max(cap // 2, cap - len(answer))]
             a = answer[: cap - len(q)]
             if not a:
@@ -208,12 +246,16 @@ class Memory:
     def context(self, query):
         return recall.facts(self, query)
 
-    def add_item(self, kind, text, due=None):
+    def add_item(self, kind, text, due=None, *, preview=None):
+        changes.authorize(
+            preview or f"Criar {kind}\n{text}" + (f"\nHorário (UTC) · {due}" if due else "")
+        )
         with self.connect() as db:
-            return db.execute(
-                "INSERT INTO items(kind,text,due) VALUES (?,?,?)",
-                (kind, text, due),
+            ident = db.execute(
+                "INSERT INTO items(kind,text,due) VALUES (?,?,?)", (kind, text, due)
             ).lastrowid
+            changes.verify(db, "items", ident, kind=kind, text=text, due=due, done=0)
+        return ident
 
     def items(self, kind, due=None):
         with self.connect() as db:
@@ -225,17 +267,14 @@ class Memory:
             return [dict(row) for row in rows]
 
     def finish(self, kind, ident):
+        actions = {
+            "tarefa": "Concluir tarefa",
+            "nota": "Apagar nota",
+            "lembrete": "Cancelar lembrete",
+            "compra": "Marcar como comprado",
+            "aviso": "Dispensar aviso",
+        }
         with self.connect() as db:
-            if kind == "nota":
-                return bool(
-                    db.execute(
-                        "DELETE FROM items WHERE kind=? AND id=?",
-                        (kind, ident),
-                    ).rowcount
-                )
-            return bool(
-                db.execute(
-                    "UPDATE items SET done=1 WHERE kind=? AND id=? AND done=0",
-                    (kind, ident),
-                ).rowcount
+            return changes.modify_item(
+                db, kind, ident, actions[kind], remove=kind == "nota", done=1
             )

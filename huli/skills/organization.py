@@ -3,6 +3,7 @@
 import re
 from datetime import UTC, datetime, timedelta
 
+from .. import changes
 from ..recall import plain
 from .clock import DAYS
 
@@ -38,10 +39,26 @@ def format_task(row, zone):
 
 
 def parse_due(day, hour, minute, now):
-    if "/" in day:
+    key = plain(day).removesuffix("-feira").removesuffix(" feira")
+    weekdays = [plain(name).split("-")[0] for name in DAYS]
+    if key in weekdays:
+        date = now.date() + timedelta(days=(weekdays.index(key) - now.weekday()) % 7)
+    elif day.count("/") == 1:
+        # DD/MM aponta para a próxima ocorrência válida, inclusive em ano bissexto.
+        template = datetime.strptime(day + "/2000", "%d/%m/%Y").date()
+        for year in range(now.year, now.year + 9):
+            try:
+                date = template.replace(year=year)
+            except ValueError:
+                continue
+            if date >= now.date():
+                break
+    elif "/" in day:
         date = datetime.strptime(day, "%d/%m/%Y").date()
+        if date.year == 9999:
+            raise ValueError("Prazo fora do intervalo")
     else:
-        date = now.date() + timedelta(days=int(plain(day) == "amanha"))
+        date = now.date() + timedelta(days=int(key == "amanha"))
     when = datetime.combine(date, datetime.min.time(), tzinfo=now.tzinfo)
     return when.replace(hour=int(hour), minute=int(minute))
 
@@ -83,11 +100,13 @@ def run(text, memory, now):
         if not 1 <= len(entries) <= 20 or any(len(item) > 300 for item in entries):
             return "Informe de 1 a 20 tarefas com até 300 caracteres cada, separadas por ponto e vírgula."
         with memory.connect() as db:
+            changes.authorize("Criar tarefas\n" + "\n".join(entries))
             lines = []
             for item in entries:
                 ident = db.execute(
                     "INSERT INTO items(kind,text) VALUES('tarefa',?)", (item,)
                 ).lastrowid
+                changes.verify(db, "items", ident, kind="tarefa", done=0, text=item)
                 lines.append(f"{ident} · {item}")
         return "Tarefas criadas\n" + "\n".join(lines)
 
@@ -106,56 +125,64 @@ def run(text, memory, now):
         action, ident = m[1].lower(), int(m[2])
         with memory.connect() as db:
             if action.startswith("reab"):
-                updated = db.execute(
-                    "UPDATE items SET done=0 WHERE kind='tarefa' AND done=1 AND id=?", (ident,)
+                row = changes.modify_item(
+                    db, "tarefa", ident, "Reabrir tarefa", previous_done=1, done=0
                 )
                 return (
-                    f"Tarefa {ident} reaberta."
-                    if updated.rowcount
-                    else "Não encontrei essa tarefa concluída."
+                    f"Tarefa {ident} reaberta." if row else "Não encontrei essa tarefa concluída."
                 )
             priority = action.startswith("prior")
-            updated = db.execute(
-                "UPDATE items SET priority=? WHERE kind='tarefa' AND done=0 AND id=?",
-                (priority, ident),
-            )
-        if not updated.rowcount:
+            label = "Priorizar tarefa" if priority else "Retirar prioridade"
+            updated = changes.modify_item(db, "tarefa", ident, label, priority=int(priority))
+        if not updated:
             return "Não encontrei essa tarefa pendente."
         return (
             f"Tarefa {ident} priorizada." if priority else f"Prioridade retirada da tarefa {ident}."
         )
 
-    if m := match(
+    deadline = re.sub(r"^(?:a )?tarefa (\d{1,15}) vence ", r"prazo da tarefa \1 ", text, flags=re.I)
+    if m := re.fullmatch(
         r"(?:(?:defina|coloque) (?:o )?)?prazo (?:da |para a )?tarefa (\d{1,15}) "
-        r"(?:(?:para|pra|at[eé]) )?(hoje|amanh[ãa]|\d\d/\d\d/\d{4})"
-        r"(?: (?:[àa]s )?(\d\d?)(?::(\d\d)|h(\d\d)?)?)?[.!]?"
+        r"(?:(?:para|pra|at[eé]) )?(?:na |no )?"
+        r"(hoje|amanh[ãa]|\d\d/\d\d(?:/\d{4})?|(?:segunda|ter[cç]a|quarta|quinta|sexta)(?:[- ]feira)?|s[aá]bado|domingo)"
+        r"(?: (?:[àa]s )?(\d\d?)(?::(\d\d)|h(\d\d)?)?)?[.!]?",
+        deadline,
+        re.I,
     ):
         try:
             # Um prazo só com data vence no último minuto do dia local.
             minute = m[4] or m[5] or ("00" if m[3] else "59")
             due = parse_due(m[2], m[3] or "23", minute, now)
         except ValueError:
-            return "Data ou horário inválido. Use amanhã às 16:30."
+            return "Não executei nada. Data ou horário inválido. Use amanhã às 16:30."
         if due <= now:
-            return "Escolha um prazo futuro."
+            return "Não executei nada. Escolha um prazo futuro."
         with memory.connect() as db:
-            updated = db.execute(
-                "UPDATE items SET due=? WHERE kind='tarefa' AND id=? AND done=0",
-                (due.astimezone(UTC).isoformat(), int(m[1])),
+            ident = int(m[1])
+            row = changes.modify_item(
+                db,
+                "tarefa",
+                ident,
+                f"Definir prazo para {due:%d/%m/%Y às %H:%M}",
+                due=due.astimezone(UTC).isoformat(),
             )
-        return (
-            f"Tarefa {m[1]} com prazo em {due:%d/%m/%Y às %H:%M}."
-            if updated.rowcount
-            else "Tarefa pendente não encontrada."
+        if not row:
+            return "Tarefa pendente não encontrada. Não executei nada."
+        saved = datetime.fromisoformat(row["due"]).astimezone(now.tzinfo)
+        return f"Tarefa {ident} com prazo em {saved:%d/%m/%Y às %H:%M} · {row['text']}."
+
+    if match(r"(?:(?:defina|coloque) (?:o )?)?prazo\b.*|(?:a )?tarefa \d+\b.*|vence\b.*"):
+        return "Não executei nada. Confira o número e a data. Use “prazo da tarefa 1 para sexta” ou DD/MM/AAAA às HH:MM."
+
+    verb = r"(?:buscar|busque|procurar|procure|encontre|pesquise|pesquisar) "
+    notes = r"(?:minhas |suas )?(?:notas|anota[cç][oõ]es)"
+    search = match(verb + r"(?:por )?(.+?) (?:nas|em|em todas as) " + notes + r"[.?!]*")
+    if not search:
+        search = match(
+            verb + r"(?:nas |as |em )?" + notes + r"(?: sobre| por| com)?(?:[: ]+(.+))?[.?!]*"
         )
-
-    if match(r"(?:(?:defina|coloque) (?:o )?)?prazo (?:da |para a )?tarefa \d+.*"):
-        return "Use “prazo da tarefa 1 para amanhã” ou informe o horário, como “amanhã às 16:30”."
-
-    if m := match(
-        r"(?:buscar|busque|procurar|procure|encontre|pesquise) (?:nas |as )?(?:notas|anota[cç][oõ]es)(?: sobre| por| com)?[: ]+(.+)"
-    ):
-        query = plain(m[1].strip().rstrip("?!"))
+    if search:
+        query = plain((search[1] or "").strip().rstrip("?.!").strip('"“”'))
         if not query:
             return "Informe uma palavra para localizar nas suas notas."
         with memory.connect() as db:
@@ -178,11 +205,14 @@ def run(text, memory, now):
         if not m[2].strip():
             return "Informe um texto para a nota."
         with memory.connect() as db:
-            updated = db.execute(
-                "UPDATE items SET text=? WHERE kind='nota' AND id=? AND done=0",
-                (m[2].strip(), int(m[1])),
+            row = changes.modify_item(
+                db,
+                "nota",
+                int(m[1]),
+                "Editar nota. Novo conteúdo\n" + m[2].strip(),
+                text=m[2].strip(),
             )
-        return f"Nota {m[1]} atualizada." if updated.rowcount else "Nota não encontrada."
+        return f"Nota {m[1]} atualizada · {row['text']}" if row else "Nota não encontrada."
 
     if m := match(
         r"(?:transforme|transformar|converta|converter) (?:a )?nota (\d{1,15}) em tarefa[.!]?"
@@ -199,7 +229,11 @@ def run(text, memory, now):
             ).fetchone()
             if pending:
                 return f"Já existe a tarefa {pending[0]} com esse texto."
+            changes.authorize(
+                f"Criar tarefa a partir da nota {m[1]} e manter a original\n{note[0]}"
+            )
             ident = db.execute(
                 "INSERT INTO items(kind,text) VALUES('tarefa',?)", (note[0],)
             ).lastrowid
+            changes.verify(db, "items", ident, kind="tarefa", done=0, text=note[0])
         return f"Tarefa {ident} criada a partir da nota {m[1]}. Mantive a nota original."

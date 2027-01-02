@@ -9,16 +9,23 @@ EXAMPLE = (
 )
 
 
-def run(text, memory, now):
+def run(text, memory, now, topic=""):
     save = re.fullmatch(
-        r"(guarde(?: que)?|memorize|prefiro|prefer[eê]ncia)[: ]+(.+)",
+        r"(guarde(?: que)?|(?:me )?lembre(?:-se)? que|memorize(?: que)?|grave que|prefiro|prefer[eê]ncia)[: ]+(.+)",
         text,
         re.IGNORECASE | re.DOTALL,
     )
     if save:
+        if re.search(
+            r"\b(?:meu|minha) (?:esposa|marido|filh[oa]|sogr[oa]|pai|m[ãa]e) se chama\b", text, re.I
+        ):
+            return "Não executei nada. Confirme um nome e parentesco por vez."
         kind = "preferência" if save[1].lower().startswith("pref") else "fato"
-        ident = memory.add(kind, save[2].strip())
-        return f"Memória {ident} salva como {kind}."
+        value = save[2].strip()
+        if not value or value.casefold() == "que":
+            return "Não executei nada. Diga “guarde que” e o fato completo."
+        ident = memory.add(kind, value, topic)
+        return f"Memória {ident} salva como {kind} · {topic or 'Geral'}\n{value}"
     if re.fullmatch(r"(?:(?:ver|listar|minhas) )?mem[oó]rias[?.]?", text, re.IGNORECASE):
         return (
             "\n".join(f"{r['id']} · {r['kind']} · {r['text'][:240]}" for r in memory.list(20))
@@ -29,12 +36,12 @@ def run(text, memory, now):
     )
     if update:
         if memory.correct(int(update[1]), update[2].strip()):
-            return "Memória corrigida."
+            return f"Memória {update[1]} corrigida · {update[2].strip()}"
         return "Memória não encontrada."
     remove = re.fullmatch(r"(?:apagar|esquecer) mem[oó]ria (\d{1,15})", text, re.IGNORECASE)
     if remove:
         if memory.delete(int(remove[1])):
-            return "Memória apagada."
+            return f"Memória {remove[1]} apagada."
         return "Memória não encontrada."
     if re.fullmatch(r"apagar todas as mem[oó]rias", text, re.IGNORECASE):
         return (

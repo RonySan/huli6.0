@@ -6,6 +6,7 @@ import re
 import threading
 from datetime import UTC, timedelta, datetime
 
+from . import changes
 from .hands import HandError
 
 log = logging.getLogger("huli")
@@ -87,11 +88,14 @@ class Alerts:
                 "INSERT OR REPLACE INTO alert_grant VALUES(1,?,?)",
                 (self.policy, datetime.now(UTC).isoformat()),
             )
+            changes.verify(db, "alert_grant", 1, policy=self.policy)
         return "Alertas automáticos ativados. Para revogar, diga desativar alertas WhatsApp."
 
     def disable(self):
         with self.lock, self.memory.connect() as db:
+            changes.authorize("Desativar os alertas automáticos por WhatsApp")
             db.execute("DELETE FROM alert_grant")
+            changes.absent(db, "alert_grant", 1)
         return "Alertas automáticos desativados."
 
     def deliver(self, now):

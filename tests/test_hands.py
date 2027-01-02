@@ -208,7 +208,7 @@ def test_model_tool_calling_read_write_and_refusal(cfg, monkeypatch):
     assert result["source"] == "aprovação"
     assert "resumo.txt" in result["hand_proposal"]["preview"]
     assert not (cfg.workspace / "resumo.txt").exists()  # ainda não executou
-    # Recusa: não escreve, e o modelo é avisado para concluir.
+    # O recibo da recusa vem da ferramenta, sem pedir ao modelo que a interprete.
     refused = bot.decide_hand(result["hand_proposal"]["ticket"], False)
     assert not (cfg.workspace / "resumo.txt").exists()
     assert "não fiz nada" in refused["text"]
@@ -237,9 +237,7 @@ def test_model_write_approved_continues_conversation(cfg, monkeypatch):
                     ],
                 }
             }
-        tool_messages = [m for m in body["messages"] if m.get("role") == "tool"]
-        assert "escrito" in tool_messages[-1]["content"]
-        return {"message": {"content": "Arquivo criado com a sua aprovação."}}
+        pytest.fail("O modelo não pode substituir a confirmação da ferramenta.")
 
     monkeypatch.setattr(engines, "post", fake)
     result = bot.ask("crie um arquivo de saudação")

@@ -14,7 +14,14 @@ def test_shared_memory_and_logs(request_api, caplog):
     call = request_api
     caplog.set_level(logging.INFO, logger="huli")
     assert call("GET", "/", auth=False).status_code == 200
-    assert call("POST", "/api/chat", json={"text": "Guarde: amostra sigilosa"}).status_code == 200
+    response = call("POST", "/api/chat", json={"text": "Guarde: amostra sigilosa"})
+    assert response.status_code == 200
+    proposal = response.json()["hand_proposal"]
+    assert not call("GET", "/api/memories").json()
+    assert "amostra sigilosa" in proposal["preview"]
+    assert call(
+        "POST", "/api/hands/decision", json={"ticket": proposal["ticket"], "action": "approve"}
+    ).is_success
     assert "amostra sigilosa" not in caplog.text and "memória" in caplog.text
     path = "/api/memories/1"
     assert call("PATCH", path, json={"text": "alterada"}).is_success
@@ -71,7 +78,12 @@ def test_audio_failure_preserves_result(request_api, monkeypatch):
     monkeypatch.setattr(LocalVoice, "speak", fail)
     result = request_api("POST", "/api/chat", json={"text": "tarefa: revisar", "audio": True})
     assert result.json()["audio_warning"] == "Sem sintetizador."
-    assert "criada" in result.json()["text"]
+    proposal = result.json()["hand_proposal"]
+    assert "revisar" in proposal["preview"]
+    decided = request_api(
+        "POST", "/api/hands/decision", json={"ticket": proposal["ticket"], "action": "approve"}
+    )
+    assert "criada" in decided.json()["text"]
     assert request_api("POST", "/api/speech", json={"text": "oi"}).status_code == 503
 
 

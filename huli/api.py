@@ -18,10 +18,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from starlette.concurrency import run_in_threadpool
 
-from . import whatsapp
+from . import changes, whatsapp
 from .assistant import Assistant
+from .brain import transport
 from .dialogue import name_for
 from .hands import HandError
+from .sessions import Sessions, secure_origin
 from .skills.router import ACTIONS
 from .speech import Listener, profiles
 from .voice import LocalVoice, Voice, VoiceError
@@ -69,10 +71,18 @@ class Pin(BaseModel):
     enabled: bool
 
 
+RequestId = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
+
+
+class Cancel(BaseModel):
+    request_id: RequestId
+
+
 class Message(Body):
     scope: Literal["local", "private", "work"] = "local"
     topic: TopicName = ""
     audio: bool = False
+    request_id: RequestId | None = None
 
 
 class Decision(BaseModel):
@@ -111,13 +121,17 @@ def create_app(cfg, voice: Voice | None = None):
     listener = Listener(cfg, voice)
     synthesis = threading.BoundedSemaphore(1)
     app.state.assistant = assistant
+    sessions = Sessions()
+    generations = {}
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
         path = request.url.path
         if path == "/api" or path.startswith("/api/"):
             key = request.headers.get("authorization", "").encode()
-            if not secrets.compare_digest(key, ("Bearer " + cfg.token).encode()):
+            bearer = secrets.compare_digest(key, ("Bearer " + cfg.token).encode())
+            login = path == "/api/session" and request.method == "POST"
+            if not bearer and (login or key or not sessions.valid(request)):
                 log.warning("acao=autenticacao_recusada")
                 return error(401, "Token inválido ou ausente.")
             if request.method in ("POST", "PATCH", "PUT"):
@@ -152,6 +166,25 @@ def create_app(cfg, voice: Voice | None = None):
     async def voice_unavailable(request, exc):
         return error(503, str(exc))
 
+    @app.exception_handler(changes.Unverified)
+    async def unverified(request, exc):
+        return error(409, str(exc))
+
+    @app.post("/api/session")
+    def login(request: Request, response: Response):
+        if not secure_origin(request) and request.url.hostname not in {
+            "localhost",
+            "127.0.0.1",
+            "::1",
+        }:
+            raise HTTPException(400, "Use HTTPS ou acesso local para manter a sessão.")
+        return sessions.create(request, response)
+
+    @app.delete("/api/session")
+    def logout(request: Request, response: Response):
+        sessions.revoke(request, response)
+        return {"ok": True}
+
     @app.get("/")
     def page():
         return FileResponse(WEB / "index.html")
@@ -171,7 +204,7 @@ def create_app(cfg, voice: Voice | None = None):
             "speak": voice.can_speak,
             "cloud": cfg.cloud_enabled and cfg.engine != "rules",
             "hands": True,
-            "version": "6.4.0",
+            "version": "6.4.1",
             "continuous": listener.ready,
             "profiles": list(profiles(cfg)),
             "internet": cfg.internet,
@@ -190,7 +223,7 @@ def create_app(cfg, voice: Voice | None = None):
         return result
 
     def answer(body, on_delta=None):
-        result = assistant.ask(body.text, body.scope, body.topic, on_delta=on_delta)
+        result = assistant.request(body.text, body.scope, body.topic, on_delta=on_delta)
         return with_audio(result) if body.audio else result
 
     async def events(body):
@@ -198,23 +231,37 @@ def create_app(cfg, voice: Voice | None = None):
         loop = asyncio.get_running_loop()
         queue = asyncio.Queue()
         finished = threading.Event()
+        generation = transport.Generation()
+        if body.request_id:
+            if body.request_id in generations:
+                yield json.dumps({"error": "Pedido já em andamento."}) + "\n"
+                return
+            generations[body.request_id] = generation
 
         def receive(text):
             if not finished.is_set():
                 loop.call_soon_threadsafe(queue.put_nowait, {"delta": text})
 
         async def produce():
+            token = transport.current.set(generation)
             try:
                 result = await run_in_threadpool(answer, body, receive)
+                generation.finish()
                 queue.put_nowait({"result": result})
+            except transport.Cancelled:
+                queue.put_nowait({"error": "Resposta cancelada."})
             except Exception:
                 log.error("acao=chat_interrompido")
                 queue.put_nowait(
                     {"error": "Falha no atendimento. Confira o resultado antes de repetir."}
                 )
+            finally:
+                transport.current.reset(token)
 
         task = asyncio.create_task(produce())
         try:
+            if body.request_id:
+                yield '{"waiting":true}\n'
             while True:
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=5)
@@ -225,6 +272,8 @@ def create_app(cfg, voice: Voice | None = None):
                     break
         finally:
             finished.set()
+            generation.cancel()
+            generations.pop(body.request_id, None)
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
@@ -235,6 +284,11 @@ def create_app(cfg, voice: Voice | None = None):
                 events(body), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no"}
             )
         return answer(body)
+
+    @app.post("/api/chat/cancel")
+    async def cancel(body: Cancel):
+        generation = generations.get(body.request_id)
+        return {"cancelled": bool(generation and generation.cancel())}
 
     @app.get("/api/actions")
     def actions():
@@ -321,7 +375,7 @@ def create_app(cfg, voice: Voice | None = None):
         else:
             transcript = await run_in_threadpool(voice.listen, data)
         # A voz recebida pelo servidor nunca abre o fluxo de créditos.
-        result = await run_in_threadpool(assistant.ask, transcript, scope, topic)
+        result = await run_in_threadpool(assistant.request, transcript, scope, topic)
         result["transcript"] = transcript
         return await run_in_threadpool(with_audio, result) if reply_audio else result
 

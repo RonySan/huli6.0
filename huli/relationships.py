@@ -85,7 +85,7 @@ def answer(text, memory, topic, now):
             return "De quem você está falando? Repita o pedido com o nome."
         _, _, name = matches[0]
         value = f"{name} {saved[2]}{saved[3]}"
-        fact = memory.add("fato", value)
+        fact = memory.add("fato", value, topic)
         return f"Memória {fact} salva. {value}."
     identity = re.fullmatch(
         r"(?:(?:e )?(?:(?:voce |vc )?(?:lembra |sabe )?quem e |quem seria |"
